@@ -1,6 +1,6 @@
-import type { ServerlessReq, ServerlessRes } from "../../_shared";
+import type { IncomingMessage, ServerResponse } from "node:http";
 
-export default function handler(req: ServerlessReq, res: ServerlessRes) {
+export default function handler(req: IncomingMessage, res: ServerResponse) {
   const clientId = process.env.GITHUB_CLIENT_ID || process.env.VITE_GITHUB_CLIENT_ID || "";
   if (!clientId) {
     res.statusCode = 400;
@@ -9,8 +9,10 @@ export default function handler(req: ServerlessReq, res: ServerlessRes) {
     return;
   }
 
-  const host = req.headers["x-forwarded-host"] || req.headers.host || "localhost:5173";
-  const proto = req.headers["x-forwarded-proto"] || (String(host).startsWith("localhost") ? "http" : "https");
+  const rawHost = req.headers["x-forwarded-host"] || req.headers.host || "localhost:5173";
+  const host = Array.isArray(rawHost) ? rawHost[0] : rawHost;
+  const rawProto = req.headers["x-forwarded-proto"] || (host.startsWith("localhost") ? "http" : "https");
+  const proto = Array.isArray(rawProto) ? rawProto[0] : rawProto;
   const redirectUri = `${proto}://${host}/api/github/oauth/callback`;
   const state = Math.random().toString(36).slice(2) + Date.now().toString(36);
 

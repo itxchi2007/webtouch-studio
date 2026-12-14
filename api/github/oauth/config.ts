@@ -1,15 +1,21 @@
-import { sendJson, type ServerlessReq, type ServerlessRes } from "../../_shared";
+import type { IncomingMessage, ServerResponse } from "node:http";
 
-export default function handler(req: ServerlessReq, res: ServerlessRes) {
+export default function handler(req: IncomingMessage, res: ServerResponse) {
   if (req.method !== "GET") {
-    sendJson(res, 405, { error: "Method not allowed" });
+    res.statusCode = 405;
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ error: "Method not allowed" }));
     return;
   }
   const clientId = process.env.GITHUB_CLIENT_ID || process.env.VITE_GITHUB_CLIENT_ID || "";
   const hasClientSecret = Boolean(process.env.GITHUB_CLIENT_SECRET);
-  sendJson(res, 200, {
-    clientId,
-    hasClientSecret,
-    oauthRedirectReady: Boolean(clientId && hasClientSecret),
-  });
+  res.statusCode = 200;
+  res.setHeader("Content-Type", "application/json");
+  res.end(
+    JSON.stringify({
+      clientId,
+      hasClientSecret,
+      oauthRedirectReady: Boolean(clientId && hasClientSecret),
+    })
+  );
 }

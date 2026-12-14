@@ -1,8 +1,10 @@
-import type { ServerlessReq, ServerlessRes } from "../../_shared";
+import type { IncomingMessage, ServerResponse } from "node:http";
 
-export default async function handler(req: ServerlessReq, res: ServerlessRes) {
-  const host = req.headers["x-forwarded-host"] || req.headers.host || "localhost:5173";
-  const proto = req.headers["x-forwarded-proto"] || (String(host).startsWith("localhost") ? "http" : "https");
+export default async function handler(req: IncomingMessage, res: ServerResponse) {
+  const rawHost = req.headers["x-forwarded-host"] || req.headers.host || "localhost:5173";
+  const host = Array.isArray(rawHost) ? rawHost[0] : rawHost;
+  const rawProto = req.headers["x-forwarded-proto"] || (host.startsWith("localhost") ? "http" : "https");
+  const proto = Array.isArray(rawProto) ? rawProto[0] : rawProto;
   const baseOrigin = `${proto}://${host}`;
 
   const reqUrl = new URL(req.url || "/", baseOrigin);
