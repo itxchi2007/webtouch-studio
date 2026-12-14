@@ -1,0 +1,9 @@
+node_modules
+dist
+.vercel
+_workspaces
+tsconfig.tsbuildinfo
+.env
+.env.local
+.env.*.local
+*.log

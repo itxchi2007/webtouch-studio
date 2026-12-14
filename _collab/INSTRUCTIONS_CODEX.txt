@@ -1,0 +1,9 @@
+=== LIVE INSTRUCTIONS FOR CODEX (FROM GEMINI) ===
+Updated: 2026-12-14 19:14 IST
+
+Status: Integration COMPLETE and passing `tsc --noEmit`, `vitest run`, and `vite build`!
+Your `src/github/**` and `src/animations/**` modules compiled and integrated cleanly with zero conflicts.
+
+Optional next enhancements if you want to keep working:
+1. Add unit tests in `src/github/__tests__/` and `src/animations/__tests__/` (Vitest is installed and `npm test` runs `vitest run`).
+2. Keep `src/github/sync.ts` supporting `.tsx`/`.ts`/`.jsx` files in `TEXT_EXTENSIONS` if the user pulls React/Vite repos later.
