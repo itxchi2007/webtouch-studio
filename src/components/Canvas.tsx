@@ -38,7 +38,8 @@ function buildInteractivePreviewCss(
   breakpoint: Breakpoint,
   activeState: ElementState,
   previewMode: boolean,
-  tokens: Record<string, string> = {}
+  tokens: Record<string, string> = {},
+  remotePeers: Array<{ selectedNodeId: string | null; color: string }> = []
 ): string {
   const chunks: string[] = [generateAllAnimationKeyframesCss()];
   const tokenEntries = Object.entries(tokens);
@@ -97,6 +98,16 @@ function buildInteractivePreviewCss(
   };
 
   for (const n of nodes) visit(n);
+
+  if (!previewMode) {
+    for (const peer of remotePeers) {
+      if (peer.selectedNodeId) {
+        chunks.push(
+          `.wt-canvas-node-${peer.selectedNodeId} { outline: 2px solid ${peer.color}; outline-offset: 3px; }`
+        );
+      }
+    }
+  }
   return chunks.join("\n\n");
 }
 
@@ -245,6 +256,13 @@ export const Canvas: React.FC = () => {
   const selectNode = useStudioStore((s) => s.selectNode);
   const canvasReplayTick = useStudioStore((s) => s.canvasReplayTick);
   const triggerCanvasReplay = useStudioStore((s) => s.triggerCanvasReplay);
+  const collabPeers = useStudioStore((s) => s.collabPeers);
+  const collabSelfClientId = useStudioStore((s) => s.collabSelfClientId);
+
+  const remotePeers = useMemo(
+    () => collabPeers.filter((p) => p.clientId !== collabSelfClientId),
+    [collabPeers, collabSelfClientId]
+  );
 
   const [liveAppUrl, setLiveAppUrl] = useState<string | null>(null);
   const [liveAppMode, setLiveAppMode] = useState(false);
@@ -332,9 +350,10 @@ export const Canvas: React.FC = () => {
         breakpoint,
         elementState,
         previewMode,
-        project.tokens
+        project.tokens,
+        remotePeers
       ),
-    [activePage.root, breakpoint, elementState, previewMode, project.tokens]
+    [activePage.root, breakpoint, elementState, previewMode, project.tokens, remotePeers]
   );
 
   const isRootSelected = selectedNode?.id === activePage.root.id;
@@ -371,6 +390,17 @@ export const Canvas: React.FC = () => {
               {selectedNode.hiddenOn?.includes(breakpoint) && <EyeOff className="w-3 h-3 text-rose-400" />}
             </span>
           )}
+          {remotePeers.map((peer) => (
+            <span
+              key={peer.clientId}
+              className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/40 border text-[11px] font-semibold text-white shrink-0"
+              style={{ borderColor: peer.color }}
+              title={`${peer.name} is viewing ${peer.breakpoint}`}
+            >
+              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: peer.color }} />
+              {peer.name}
+            </span>
+          ))}
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">

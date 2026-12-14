@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { FolderGit2, Layers, PlusCircle, Sliders, Upload, X } from "lucide-react";
 import { Canvas } from "./components/Canvas";
 import { CodeExportModal } from "./components/CodeExportModal";
+import { CollaborateModal } from "./components/CollaborateModal";
 import { GitHubModal } from "./components/GitHubModal";
 import { ImportModal } from "./components/ImportModal";
 import { InspectorPanel } from "./components/InspectorPanel";
@@ -19,10 +20,22 @@ export function App() {
   const setGitHubSession = useStudioStore((s) => s.setGitHubSession);
   const setImportModalOpen = useStudioStore((s) => s.setImportModalOpen);
   const setStagedImportFiles = useStudioStore((s) => s.setStagedImportFiles);
+  const startOrJoinRoom = useStudioStore((s) => s.startOrJoinRoom);
+  const setCollabModalOpen = useStudioStore((s) => s.setCollabModalOpen);
   const undo = useStudioStore((s) => s.undo);
   const redo = useStudioStore((s) => s.redo);
 
   const [globalFileDrag, setGlobalFileDrag] = useState(false);
+
+  // Auto-join multiplayer room if ?room=... is in URL
+  useEffect(() => {
+    const roomParam = new URLSearchParams(window.location.search).get("room");
+    if (roomParam?.trim()) {
+      startOrJoinRoom(roomParam.trim()).then((joined) => {
+        if (!joined) setCollabModalOpen(true);
+      });
+    }
+  }, [startOrJoinRoom, setCollabModalOpen]);
 
   // Handle OAuth redirect callback (#gh_token=... or #gh_error=...)
   useEffect(() => {
@@ -197,6 +210,7 @@ export function App() {
       </div>
 
       <GitHubModal />
+      <CollaborateModal />
       <ImportModal />
       <CodeExportModal />
     </div>

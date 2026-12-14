@@ -12,10 +12,12 @@
   },
   "dependencies": {
     "@babel/parser": "^8.1.7",
+    "@supabase/supabase-js": "^2.120.0",
     "jszip": "^3.10.1",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "yjs": "^13.6.33",
     "zustand": "^5.0.3"
   },
   "devDependencies": {

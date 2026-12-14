@@ -9,6 +9,7 @@ import {
   Plus,
   Redo2,
   RotateCcw,
+  Share2,
   Smartphone,
   Tablet,
   Undo2,
@@ -45,6 +46,9 @@ export const TopBar: React.FC = () => {
   const setGitHubModalOpen = useStudioStore((s) => s.setGitHubModalOpen);
   const setImportModalOpen = useStudioStore((s) => s.setImportModalOpen);
   const setExportModalOpen = useStudioStore((s) => s.setExportModalOpen);
+  const setCollabModalOpen = useStudioStore((s) => s.setCollabModalOpen);
+  const collabStatus = useStudioStore((s) => s.collabStatus);
+  const collabPeers = useStudioStore((s) => s.collabPeers);
 
   const handleAddPage = () => {
     const name = window.prompt("New page name (e.g. About, Pricing):", "About");
@@ -194,6 +198,26 @@ export const TopBar: React.FC = () => {
         >
           <Download className="w-3.5 h-3.5" style={{ color: "var(--m3-tertiary)" }} />
           <span className="hidden lg:inline">Export</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setCollabModalOpen(true)}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold m3-spring shrink-0 ${
+            collabStatus === "connected"
+              ? "bg-emerald-400/20 border border-emerald-400/50 text-emerald-200"
+              : "bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-100"
+          }`}
+          title="Share live multiplayer room link"
+        >
+          {collabStatus === "connected" ? (
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+          ) : (
+            <Share2 className="w-3.5 h-3.5 shrink-0" />
+          )}
+          <span className="hidden sm:inline">
+            {collabStatus === "connected" ? `Live · ${collabPeers.length}` : "Share"}
+          </span>
         </button>
 
         <button

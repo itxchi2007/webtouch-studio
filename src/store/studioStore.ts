@@ -13,9 +13,18 @@ import {
   type StyleProps,
 } from "../engine";
 import type { GitHubUser } from "../github";
+import {
+  generateRoomId,
+  RealtimeRoomSession,
+  type CollabPeer,
+} from "../collab";
 
 const STORAGE_PROJECT_KEY = "webtouch.activeProject.v1";
 const STORAGE_GH_TOKEN_KEY = "webtouch.ghToken.v1";
+const STORAGE_COLLAB_NAME_KEY = "webtouch.collabName.v1";
+
+let activeRoomSession: RealtimeRoomSession | null = null;
+let applyingRemoteUpdate = false;
 
 function cloneProject(proj: StudioProject): StudioProject {
   return JSON.parse(JSON.stringify(proj)) as StudioProject;
@@ -191,6 +200,14 @@ interface StudioState {
   exportModalOpen: boolean;
   stagedImportFiles: { files: Record<string, string>; assets: Record<string, string> } | null;
 
+  collabModalOpen: boolean;
+  collabRoomId: string | null;
+  collabStatus: "idle" | "connecting" | "connected" | "error";
+  collabError: string | null;
+  collabDisplayName: string;
+  collabPeers: CollabPeer[];
+  collabSelfClientId: string | null;
+
   // Actions
   setProject: (project: StudioProject, recordHistory?: boolean) => void;
   resetToStarter: () => void;
@@ -244,6 +261,11 @@ interface StudioState {
   setGitHubSession: (token: string, user: GitHubUser | null) => void;
   logoutGitHub: () => void;
   setLinkedGithub: (linked: LinkedGitHubRepo | undefined) => void;
+
+  setCollabModalOpen: (open: boolean) => void;
+  setCollabDisplayName: (name: string) => void;
+  startOrJoinRoom: (roomId?: string) => Promise<string | null>;
+  leaveRoom: () => Promise<void>;
 }
 
 const initialProject = loadInitialProject();
@@ -252,6 +274,9 @@ export const useStudioStore = create<StudioState>((set, get) => {
   const commitProject = (next: StudioProject, pushHistory = true) => {
     const prev = get().project;
     persistProject(next);
+    if (!applyingRemoteUpdate && activeRoomSession) {
+      activeRoomSession.pushLocalProject(next);
+    }
     if (!pushHistory) {
       set({ project: next });
       return;
@@ -307,6 +332,20 @@ export const useStudioStore = create<StudioState>((set, get) => {
     exportModalOpen: false,
     stagedImportFiles: null,
 
+    collabModalOpen: false,
+    collabRoomId: null,
+    collabStatus: "idle",
+    collabError: null,
+    collabDisplayName: (() => {
+      try {
+        return localStorage.getItem(STORAGE_COLLAB_NAME_KEY) || "Creator";
+      } catch {
+        return "Creator";
+      }
+    })(),
+    collabPeers: [],
+    collabSelfClientId: null,
+
     setProject: (project, recordHistory = true) => {
       const firstPage = project.pages[0];
       commitProject(project, recordHistory);
@@ -352,8 +391,14 @@ export const useStudioStore = create<StudioState>((set, get) => {
       set({ activePageId: newPage.id, selectedNodeId: newPage.root.id });
     },
 
-    selectNode: (nodeId) => set({ selectedNodeId: nodeId }),
-    setBreakpoint: (breakpoint) => set({ breakpoint }),
+    selectNode: (nodeId) => {
+      set({ selectedNodeId: nodeId });
+      activeRoomSession?.updatePresence({ selectedNodeId: nodeId });
+    },
+    setBreakpoint: (breakpoint) => {
+      set({ breakpoint });
+      activeRoomSession?.updatePresence({ breakpoint });
+    },
     setElementState: (elementState) => set({ elementState }),
     setInspectorTab: (inspectorTab) => set({ inspectorTab }),
     setInspectorMode: (inspectorMode) =>
@@ -586,6 +631,108 @@ export const useStudioStore = create<StudioState>((set, get) => {
     setLinkedGithub: (linkedGithub) => {
       const proj = get().project;
       commitProject({ ...proj, linkedGithub }, false);
+    },
+
+    setCollabModalOpen: (collabModalOpen) => set({ collabModalOpen }),
+
+    setCollabDisplayName: (collabDisplayName) => {
+      try {
+        localStorage.setItem(STORAGE_COLLAB_NAME_KEY, collabDisplayName);
+      } catch {
+        // ignore
+      }
+      set({ collabDisplayName });
+      activeRoomSession?.updatePresence({ name: collabDisplayName });
+    },
+
+    startOrJoinRoom: async (explicitRoomId) => {
+      const targetRoom = explicitRoomId?.trim() || generateRoomId();
+      const seedIfEmpty = !explicitRoomId?.trim();
+      if (activeRoomSession) {
+        await activeRoomSession.disconnect();
+        activeRoomSession = null;
+      }
+
+      const displayName = get().githubUser?.login || get().collabDisplayName || "Creator";
+      set({
+        collabRoomId: targetRoom,
+        collabStatus: "connecting",
+        collabError: null,
+      });
+
+      try {
+        const session = new RealtimeRoomSession(targetRoom, displayName, {
+          onRemoteProject: (remoteProj) => {
+            applyingRemoteUpdate = true;
+            try {
+              const current = get().project;
+              const merged: StudioProject = {
+                ...remoteProj,
+                assets: current.assets,
+                linkedGithub: remoteProj.linkedGithub
+                  ? {
+                      ...remoteProj.linkedGithub,
+                      originalFiles: current.linkedGithub?.originalFiles,
+                    }
+                  : undefined,
+              };
+              const activeId = get().activePageId;
+              const hasActive = merged.pages.some((p) => p.id === activeId);
+              persistProject(merged);
+              set({
+                project: merged,
+                activePageId: hasActive ? activeId : merged.pages[0].id,
+              });
+            } finally {
+              applyingRemoteUpdate = false;
+            }
+          },
+          onPeersChange: (peers) => set({ collabPeers: peers }),
+          onStatusChange: (status, message) =>
+            set({
+              collabStatus: status,
+              collabError: message ?? null,
+            }),
+        });
+
+        activeRoomSession = session;
+        set({ collabSelfClientId: session.clientId });
+
+        const url = new URL(window.location.href);
+        url.searchParams.set("room", targetRoom);
+        window.history.replaceState(null, "", url.toString());
+
+        await session.connect(get().project, seedIfEmpty);
+        await session.updatePresence({
+          selectedNodeId: get().selectedNodeId,
+          breakpoint: get().breakpoint,
+          name: displayName,
+        });
+        return targetRoom;
+      } catch (err) {
+        set({
+          collabStatus: "error",
+          collabError: err instanceof Error ? err.message : "Failed to join room.",
+        });
+        return null;
+      }
+    },
+
+    leaveRoom: async () => {
+      if (activeRoomSession) {
+        await activeRoomSession.disconnect();
+        activeRoomSession = null;
+      }
+      const url = new URL(window.location.href);
+      url.searchParams.delete("room");
+      window.history.replaceState(null, "", url.toString());
+      set({
+        collabRoomId: null,
+        collabStatus: "idle",
+        collabError: null,
+        collabPeers: [],
+        collabSelfClientId: null,
+      });
     },
   };
 });
