@@ -39,11 +39,11 @@ import {
 } from "../store/studioStore";
 
 const TABS: { id: InspectorTab; label: string; icon: React.ReactNode }[] = [
-  { id: "paint", label: "Look", icon: <Palette className="w-3.5 h-3.5" /> },
-  { id: "layout", label: "Align", icon: <MoveHorizontal className="w-3.5 h-3.5" /> },
+  { id: "paint", label: "Style", icon: <Palette className="w-3.5 h-3.5" /> },
+  { id: "layout", label: "Position", icon: <MoveHorizontal className="w-3.5 h-3.5" /> },
   { id: "type", label: "Font", icon: <TypeIcon className="w-3.5 h-3.5" /> },
-  { id: "motion", label: "Animate", icon: <Sparkles className="w-3.5 h-3.5" /> },
-  { id: "content", label: "Text", icon: <TypeIcon className="w-3.5 h-3.5" /> },
+  { id: "motion", label: "Effects", icon: <Sparkles className="w-3.5 h-3.5" /> },
+  { id: "content", label: "Content", icon: <TypeIcon className="w-3.5 h-3.5" /> },
 ];
 
 const COLOR_SWATCHES = [
@@ -97,6 +97,16 @@ function parsePx(raw: string | undefined, fallback = 0): number {
   if (!raw) return fallback;
   const m = raw.match(/-?\d+(?:\.\d+)?/);
   return m ? Number(m[0]) : fallback;
+}
+
+function hexToTranslucentRgba(hexOrColor: string, alpha = 0.52): string {
+  const m = hexOrColor.trim().match(/^#([0-9a-fA-F]{6})$/);
+  if (!m) return `rgba(30, 41, 59, ${alpha})`;
+  const n = parseInt(m[1], 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
@@ -295,6 +305,103 @@ export const InspectorPanel: React.FC = () => {
   const val = (k: keyof StyleProps) => effectiveStyle[k] ?? "";
   const setStyle = (patch: Partial<StyleProps>) => updateNodeStyle(node.id, patch);
 
+  const isInlineTag = node.tagName === "span" || node.tagName === "a";
+  const ensureBoxDisplay = (): Partial<StyleProps> =>
+    isInlineTag && !val("display") ? { display: "inline-block" } : {};
+
+  const handleSolidBackgroundChange = (v: string) => {
+    if (v && v !== "transparent") {
+      setStyle({ backgroundColor: v, backgroundImage: "" });
+    } else {
+      setStyle({ backgroundColor: v });
+    }
+  };
+
+  const handleBlurSliderChange = (px: number) => {
+    if (px === 0) {
+      setStyle({ backdropFilter: "" });
+      return;
+    }
+    const curBg = val("backgroundColor");
+    const needsTranslucent =
+      !curBg || curBg === "transparent" || /^#[0-9a-fA-F]{3,6}$/.test(curBg);
+    setStyle({
+      backdropFilter: `blur(${px}px)`,
+      ...(needsTranslucent
+        ? { backgroundColor: hexToTranslucentRgba(curBg || "#1e293b", 0.52) }
+        : {}),
+    });
+  };
+
+  const handleSelfAlign = (mode: "left" | "center" | "right" | "full") => {
+    const curDisplay = val("display");
+    const boxDisplay =
+      curDisplay === "inline-flex"
+        ? "flex"
+        : isInlineTag && (!curDisplay || curDisplay === "inline")
+          ? "block"
+          : curDisplay || undefined;
+
+    if (mode === "full") {
+      setStyle({
+        ...(boxDisplay ? { display: boxDisplay } : {}),
+        alignSelf: "stretch",
+        width: "100%",
+        maxWidth: "",
+        marginLeft: "0px",
+        marginRight: "0px",
+      });
+      return;
+    }
+
+    const fitWidthPatch: Partial<StyleProps> =
+      val("width") === "100%" ? { width: "fit-content" } : {};
+
+    if (mode === "left") {
+      setStyle({
+        ...(boxDisplay ? { display: boxDisplay } : {}),
+        ...fitWidthPatch,
+        alignSelf: "flex-start",
+        marginLeft: "0px",
+        marginRight: "auto",
+        textAlign: "left",
+      });
+    } else if (mode === "center") {
+      setStyle({
+        ...(boxDisplay ? { display: boxDisplay } : {}),
+        ...fitWidthPatch,
+        alignSelf: "center",
+        marginLeft: "auto",
+        marginRight: "auto",
+        textAlign: "center",
+      });
+    } else {
+      setStyle({
+        ...(boxDisplay ? { display: boxDisplay } : {}),
+        ...fitWidthPatch,
+        alignSelf: "flex-end",
+        marginLeft: "auto",
+        marginRight: "0px",
+        textAlign: "right",
+      });
+    }
+  };
+
+  const handleTextAlign = (align: "left" | "center" | "right" | "justify") => {
+    const curDisplay = val("display");
+    const flexVal =
+      align === "left" ? "flex-start" : align === "right" ? "flex-end" : "center";
+    if (curDisplay === "flex" || curDisplay === "inline-flex") {
+      const dir = val("flexDirection") || "row";
+      setStyle({
+        textAlign: align,
+        ...(dir.startsWith("column") ? { alignItems: flexVal } : { justifyContent: flexVal }),
+      });
+    } else {
+      setStyle({ textAlign: align });
+    }
+  };
+
   const blurMatch = val("backdropFilter").match(/blur\((\d+)/);
   const currentBlur = blurMatch ? Number(blurMatch[1]) : 0;
   const currentRadius = parsePx(val("borderTopLeftRadius"), 0);
@@ -459,7 +566,7 @@ export const InspectorPanel: React.FC = () => {
             {/* 1-Click Surface Recipes */}
             <div className="space-y-2">
               <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                1-Click Surface Style
+                Quick Card Styles
               </div>
               <div className="grid grid-cols-2 gap-1.5">
                 <button
@@ -543,12 +650,17 @@ export const InspectorPanel: React.FC = () => {
 
             {/* Color & Gradients */}
             <div className="space-y-2.5 pt-2 border-t border-white/8">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                Fill Color
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                  Background Color
+                </span>
+                {val("backgroundImage") && (
+                  <span className="text-[10px] text-amber-300">Gradient active (picking replaces)</span>
+                )}
               </div>
               <ColorInput
                 value={val("backgroundColor")}
-                onChange={(v) => setStyle({ backgroundColor: v })}
+                onChange={handleSolidBackgroundChange}
                 placeholder="transparent"
                 showSwatches
               />
@@ -648,7 +760,7 @@ export const InspectorPanel: React.FC = () => {
 
               <div>
                 <div className="flex justify-between text-[11px] text-zinc-300 mb-1">
-                  <span>Glass Blur</span>
+                  <span>Frosted Glass Blur</span>
                   <span className="font-mono text-zinc-400">{currentBlur}px</span>
                 </div>
                 <input
@@ -656,17 +768,14 @@ export const InspectorPanel: React.FC = () => {
                   min={0}
                   max={36}
                   value={currentBlur}
-                  onChange={(e) => {
-                    const px = Number(e.target.value);
-                    setStyle({ backdropFilter: px === 0 ? "" : `blur(${px}px)` });
-                  }}
+                  onChange={(e) => handleBlurSliderChange(Number(e.target.value))}
                   className="w-full accent-[var(--m3-primary)]"
                 />
               </div>
 
               <div>
                 <div className="flex justify-between text-[11px] text-zinc-300 mb-1">
-                  <span>Visibility (Opacity)</span>
+                  <span>Transparency</span>
                   <span className="font-mono text-zinc-400">
                     {Math.round((val("opacity") ? Number(val("opacity")) : 1) * 100)}%
                   </span>
@@ -760,69 +869,53 @@ export const InspectorPanel: React.FC = () => {
           </>
         )}
 
-        {/* ================= ALIGN (LAYOUT) ================= */}
+        {/* ================= POSITION (LAYOUT) ================= */}
         {inspectorTab === "layout" && (
           <>
-            {/* Align This Item (Self Alignment) */}
+            {/* Where This Item Sits (Self Alignment) */}
             <div className="space-y-2">
               <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                Align This Item
+                Where This Item Sits
               </div>
               <div className="grid grid-cols-4 gap-1.5">
                 <button
                   type="button"
-                  onClick={() =>
-                    setStyle({
-                      alignSelf: "flex-start",
-                      marginLeft: "0px",
-                      marginRight: "auto",
-                      textAlign: "left",
-                    })
-                  }
-                  className="flex flex-col items-center gap-1 py-2 rounded-2xl m3-elevated hover:brightness-125 text-[10px] font-semibold"
+                  onClick={() => handleSelfAlign("left")}
+                  className={`flex flex-col items-center gap-1 py-2 rounded-2xl text-[10px] font-semibold m3-spring ${
+                    val("alignSelf") === "flex-start" ? "m3-tonal" : "m3-elevated hover:brightness-125"
+                  }`}
                 >
                   <AlignLeft className="w-3.5 h-3.5" />
                   Left
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    setStyle({
-                      alignSelf: "center",
-                      marginLeft: "auto",
-                      marginRight: "auto",
-                      textAlign: "center",
-                    })
-                  }
-                  className="flex flex-col items-center gap-1 py-2 rounded-2xl m3-tonal text-[10px] font-semibold"
+                  onClick={() => handleSelfAlign("center")}
+                  className={`flex flex-col items-center gap-1 py-2 rounded-2xl text-[10px] font-semibold m3-spring ${
+                    val("alignSelf") === "center" ? "m3-tonal" : "m3-elevated hover:brightness-125"
+                  }`}
                 >
                   <AlignCenter className="w-3.5 h-3.5" />
                   Center
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    setStyle({
-                      alignSelf: "flex-end",
-                      marginLeft: "auto",
-                      marginRight: "0px",
-                      textAlign: "right",
-                    })
-                  }
-                  className="flex flex-col items-center gap-1 py-2 rounded-2xl m3-elevated hover:brightness-125 text-[10px] font-semibold"
+                  onClick={() => handleSelfAlign("right")}
+                  className={`flex flex-col items-center gap-1 py-2 rounded-2xl text-[10px] font-semibold m3-spring ${
+                    val("alignSelf") === "flex-end" ? "m3-tonal" : "m3-elevated hover:brightness-125"
+                  }`}
                 >
                   <AlignRight className="w-3.5 h-3.5" />
                   Right
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    setStyle({
-                      alignSelf: "stretch",
-                      width: "100%",
-                    })
-                  }
-                  className="flex flex-col items-center gap-1 py-2 rounded-2xl m3-elevated hover:brightness-125 text-[10px] font-semibold"
+                  onClick={() => handleSelfAlign("full")}
+                  className={`flex flex-col items-center gap-1 py-2 rounded-2xl text-[10px] font-semibold m3-spring ${
+                    val("width") === "100%" && val("alignSelf") === "stretch"
+                      ? "m3-tonal"
+                      : "m3-elevated hover:brightness-125"
+                  }`}
                 >
                   <MoveHorizontal className="w-3.5 h-3.5" />
                   Full
@@ -834,7 +927,7 @@ export const InspectorPanel: React.FC = () => {
             {isContainerNode && (
               <div className="space-y-3 pt-2 border-t border-white/8">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                  Arrange Items Inside
+                  How Items Inside Line Up
                 </div>
 
                 <div className="grid grid-cols-3 gap-1.5">
@@ -871,13 +964,13 @@ export const InspectorPanel: React.FC = () => {
                     }`}
                   >
                     <LayoutGrid className="w-4 h-4" />
-                    Grid Cards
+                    Card Grid
                   </button>
                 </div>
 
                 {val("display") === "grid" ? (
                   <div className="p-3 rounded-2xl m3-elevated space-y-2">
-                    <FieldLabel>Cards Per Row ({breakpoint})</FieldLabel>
+                    <FieldLabel>Cards Per Row ({breakpoint === "desktop" ? "PC" : breakpoint === "tablet" ? "Tablet" : "Phone"})</FieldLabel>
                     <div className="grid grid-cols-4 gap-1.5">
                       {[1, 2, 3, 4].map((cols) => (
                         <button
@@ -901,7 +994,7 @@ export const InspectorPanel: React.FC = () => {
                   <div className="p-3 rounded-2xl m3-elevated space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-semibold text-zinc-300">
-                        Position Inside Box (Tap Any Dot)
+                        Place Items Inside (Tap Any Dot)
                       </span>
                     </div>
                     <div className="grid grid-cols-3 gap-1.5 w-36 mx-auto p-2 rounded-2xl bg-black/30 border border-white/10">
@@ -934,45 +1027,63 @@ export const InspectorPanel: React.FC = () => {
             {/* Friendly Spacing & Width */}
             <div className="space-y-3 pt-2 border-t border-white/8">
               <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                Spacing &amp; Width
+                Size &amp; Spacing
               </div>
 
               <div>
-                <FieldLabel>Width Preset</FieldLabel>
+                <FieldLabel>Item Width</FieldLabel>
                 <div className="grid grid-cols-3 gap-1.5">
                   <button
                     type="button"
-                    onClick={() => setStyle({ width: "auto" })}
+                    onClick={() =>
+                      setStyle({
+                        ...ensureBoxDisplay(),
+                        width: "fit-content",
+                        maxWidth: "",
+                      })
+                    }
                     className={`py-1.5 rounded-full text-[11px] font-semibold ${
-                      !val("width") || val("width") === "auto" ? "m3-tonal" : "m3-elevated text-zinc-300"
+                      val("width") === "fit-content" ? "m3-tonal" : "m3-elevated text-zinc-300"
                     }`}
                   >
-                    Fit Text
+                    Hug Content
                   </button>
                   <button
                     type="button"
-                    onClick={() => setStyle({ width: "100%" })}
+                    onClick={() =>
+                      setStyle({
+                        ...ensureBoxDisplay(),
+                        width: "100%",
+                        maxWidth: "",
+                      })
+                    }
                     className={`py-1.5 rounded-full text-[11px] font-semibold ${
-                      val("width") === "100%" ? "m3-tonal" : "m3-elevated text-zinc-300"
+                      val("width") === "100%" && !val("maxWidth") ? "m3-tonal" : "m3-elevated text-zinc-300"
                     }`}
                   >
                     Full Width
                   </button>
                   <button
                     type="button"
-                    onClick={() => setStyle({ width: "100%", maxWidth: "420px" })}
+                    onClick={() =>
+                      setStyle({
+                        ...ensureBoxDisplay(),
+                        width: "100%",
+                        maxWidth: "420px",
+                      })
+                    }
                     className={`py-1.5 rounded-full text-[11px] font-semibold ${
                       val("maxWidth") === "420px" ? "m3-tonal" : "m3-elevated text-zinc-300"
                     }`}
                   >
-                    Card Size
+                    Medium Box
                   </button>
                 </div>
               </div>
 
               <div>
                 <div className="flex justify-between text-[11px] text-zinc-300 mb-1">
-                  <span>Space Between Items</span>
+                  <span>Gap Between Items</span>
                   <span className="font-mono text-zinc-400">{currentGap}px</span>
                 </div>
                 <input
@@ -987,7 +1098,7 @@ export const InspectorPanel: React.FC = () => {
 
               <div>
                 <div className="flex justify-between text-[11px] text-zinc-300 mb-1">
-                  <span>Inner Breathing Room</span>
+                  <span>Inside Padding</span>
                   <span className="font-mono text-zinc-400">{currentPad}px</span>
                 </div>
                 <input
@@ -998,6 +1109,7 @@ export const InspectorPanel: React.FC = () => {
                   onChange={(e) => {
                     const v = `${e.target.value}px`;
                     setStyle({
+                      ...ensureBoxDisplay(),
                       paddingTop: v,
                       paddingBottom: v,
                       paddingLeft: v,
@@ -1010,7 +1122,7 @@ export const InspectorPanel: React.FC = () => {
 
               <div>
                 <div className="flex justify-between text-[11px] text-zinc-300 mb-1">
-                  <span>Outer Top/Bottom Space</span>
+                  <span>Space Above &amp; Below</span>
                   <span className="font-mono text-zinc-400">{currentMarginV}px</span>
                 </div>
                 <input
@@ -1020,7 +1132,11 @@ export const InspectorPanel: React.FC = () => {
                   value={Math.min(72, currentMarginV)}
                   onChange={(e) => {
                     const v = `${e.target.value}px`;
-                    setStyle({ marginTop: v, marginBottom: v });
+                    setStyle({
+                      ...ensureBoxDisplay(),
+                      marginTop: v,
+                      marginBottom: v,
+                    });
                   }}
                   className="w-full accent-[var(--m3-primary)]"
                 />
@@ -1092,7 +1208,7 @@ export const InspectorPanel: React.FC = () => {
                   <button
                     key={a.val}
                     type="button"
-                    onClick={() => setStyle({ textAlign: a.val })}
+                    onClick={() => handleTextAlign(a.val)}
                     className={`py-2 rounded-2xl flex items-center justify-center m3-spring ${
                       (val("textAlign") || "left") === a.val ? "m3-tonal" : "m3-elevated text-zinc-300"
                     }`}
@@ -1211,7 +1327,7 @@ export const InspectorPanel: React.FC = () => {
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full m3-tonal text-[11px] font-semibold m3-spring"
               >
                 <Play className="w-3 h-3" />
-                Test FX
+                Play Again
               </button>
             </div>
 
@@ -1304,7 +1420,7 @@ export const InspectorPanel: React.FC = () => {
                   motionView === "recipes" ? "m3-primary-btn" : "text-zinc-400"
                 }`}
               >
-                1-Click FX
+                Quick Effects
               </button>
               <button
                 type="button"

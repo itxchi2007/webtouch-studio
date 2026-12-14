@@ -20,59 +20,24 @@ const VIEWPORT_WIDTHS: Record<Breakpoint, string> = {
   mobile: "390px",
 };
 
-function mergeResponsiveStyle(
-  node: StudioNode,
-  breakpoint: Breakpoint,
-  activeState: ElementState,
-  previewMode: boolean
-): React.CSSProperties {
-  const cascadeBps: Breakpoint[] =
-    breakpoint === "desktop"
-      ? ["desktop"]
-      : breakpoint === "tablet"
-        ? ["desktop", "tablet"]
-        : ["desktop", "tablet", "mobile"];
-
-  const combined: Partial<StyleProps> = {};
-  for (const bp of cascadeBps) {
-    Object.assign(combined, node.styles[bp]?.default ?? {});
-  }
-  if (!previewMode && activeState !== "default") {
-    for (const bp of cascadeBps) {
-      Object.assign(combined, node.styles[bp]?.[activeState] ?? {});
+function stylePropsToCssString(props: Partial<StyleProps>): string {
+  const lines: string[] = [];
+  for (const [k, v] of Object.entries(props)) {
+    if (v === undefined || v === "") continue;
+    const kebab = k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
+    lines.push(`  ${kebab}: ${v};`);
+    if (kebab === "backdrop-filter") {
+      lines.push(`  -webkit-backdrop-filter: ${v};`);
     }
   }
-
-  const reactStyle: Record<string, string | number> = {};
-  for (const [k, v] of Object.entries(combined)) {
-    if (v !== undefined && v !== "") {
-      reactStyle[k] = v;
-    }
-  }
-  if (combined.backdropFilter) {
-    reactStyle.WebkitBackdropFilter = combined.backdropFilter;
-  }
-  return reactStyle as React.CSSProperties;
-}
-
-function resolveKwgtFormulas(text: string | undefined): string | undefined {
-  if (!text) return text;
-  if (!text.includes("{{") && !text.includes("$df(")) return text;
-  const now = new Date();
-  const hh = String(now.getHours()).padStart(2, "0");
-  const mm = String(now.getMinutes()).padStart(2, "0");
-  const dateStr = now.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-  const dayStr = now.toLocaleDateString(undefined, { weekday: "long" });
-  return text
-    .replace(/\{\{time\}\}|\$df\(hh:mm\)\$/gi, `${hh}:${mm}`)
-    .replace(/\{\{date\}\}/gi, dateStr)
-    .replace(/\{\{day\}\}/gi, dayStr)
-    .replace(/\{\{year\}\}/gi, String(now.getFullYear()));
+  return lines.join("\n");
 }
 
 function buildInteractivePreviewCss(
   nodes: StudioNode[],
   breakpoint: Breakpoint,
+  activeState: ElementState,
+  previewMode: boolean,
   tokens: Record<string, string> = {}
 ): string {
   const chunks: string[] = [generateAllAnimationKeyframesCss()];
@@ -91,18 +56,31 @@ function buildInteractivePreviewCss(
 
   const visit = (node: StudioNode) => {
     const sel = `.wt-canvas-node-${node.id}`;
+    const baseMerged: Partial<StyleProps> = {};
+    for (const bp of cascadeBps) {
+      Object.assign(baseMerged, node.styles[bp]?.default ?? {});
+    }
+    if (!previewMode && activeState !== "default") {
+      for (const bp of cascadeBps) {
+        Object.assign(baseMerged, node.styles[bp]?.[activeState] ?? {});
+      }
+    }
+    if (node.textContent?.includes("\n") && !baseMerged.whiteSpace) {
+      (baseMerged as Record<string, string>).whiteSpace = "pre-line";
+    }
+    const baseBody = stylePropsToCssString(baseMerged);
+    if (baseBody) {
+      chunks.push(`${sel} {\n${baseBody}\n}`);
+    }
+
     for (const state of ["hover", "active", "focus"] as const) {
       const merged: Partial<StyleProps> = {};
       for (const bp of cascadeBps) {
         Object.assign(merged, node.styles[bp]?.[state] ?? {});
       }
-      const entries = Object.entries(merged).filter(([, val]) => val !== undefined && val !== "");
-      if (entries.length > 0) {
-        const cssLines = entries.map(([k, val]) => {
-          const kebab = k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
-          return `  ${kebab}: ${val};`;
-        });
-        chunks.push(`${sel}:${state} {\n${cssLines.join("\n")}\n}`);
+      const body = stylePropsToCssString(merged);
+      if (body) {
+        chunks.push(`${sel}:${state} {\n${body}\n}`);
       }
     }
 
@@ -122,6 +100,21 @@ function buildInteractivePreviewCss(
   return chunks.join("\n\n");
 }
 
+function resolveKwgtFormulas(text: string | undefined): string | undefined {
+  if (!text) return text;
+  if (!text.includes("{{") && !text.includes("$df(")) return text;
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, "0");
+  const mm = String(now.getMinutes()).padStart(2, "0");
+  const dateStr = now.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  const dayStr = now.toLocaleDateString(undefined, { weekday: "long" });
+  return text
+    .replace(/\{\{time\}\}|\$df\(hh:mm\)\$/gi, `${hh}:${mm}`)
+    .replace(/\{\{date\}\}/gi, dateStr)
+    .replace(/\{\{day\}\}/gi, dayStr)
+    .replace(/\{\{year\}\}/gi, String(now.getFullYear()));
+}
+
 interface NodeRendererProps {
   node: StudioNode;
   isRoot?: boolean;
@@ -129,7 +122,6 @@ interface NodeRendererProps {
 
 const CanvasNodeView: React.FC<NodeRendererProps> = ({ node, isRoot }) => {
   const breakpoint = useStudioStore((s) => s.breakpoint);
-  const elementState = useStudioStore((s) => s.elementState);
   const previewMode = useStudioStore((s) => s.previewMode);
   const selectedNodeId = useStudioStore((s) => s.selectedNodeId);
   const selectNode = useStudioStore((s) => s.selectNode);
@@ -143,13 +135,13 @@ const CanvasNodeView: React.FC<NodeRendererProps> = ({ node, isRoot }) => {
     return null;
   }
 
-  const inlineStyle = mergeResponsiveStyle(node, breakpoint, elementState, previewMode);
-  if (node.textContent?.includes("\n")) {
-    inlineStyle.whiteSpace = inlineStyle.whiteSpace ?? "pre-line";
-  }
+  const inlineStyle: React.CSSProperties = {};
   if (isHidden && !previewMode) {
     inlineStyle.opacity = 0.28;
     inlineStyle.outline = "1px dashed rgba(244, 63, 94, 0.7)";
+  }
+  if (isRoot) {
+    inlineStyle.position = "relative";
   }
 
   const preserved = (node.sourceMeta?.preservedClasses ?? []).join(" ");
@@ -217,10 +209,7 @@ const CanvasNodeView: React.FC<NodeRendererProps> = ({ node, isRoot }) => {
     <Tag
       {...safeAttrs}
       className={className}
-      style={{
-        ...inlineStyle,
-        position: inlineStyle.position ?? (isRoot ? "relative" : undefined),
-      }}
+      style={inlineStyle}
       contentEditable={inlineEditing}
       suppressContentEditableWarning
       onClick={handleClick}
@@ -337,8 +326,15 @@ export const Canvas: React.FC = () => {
   );
 
   const dynamicCss = useMemo(
-    () => buildInteractivePreviewCss([activePage.root], breakpoint, project.tokens),
-    [activePage.root, breakpoint, project.tokens]
+    () =>
+      buildInteractivePreviewCss(
+        [activePage.root],
+        breakpoint,
+        elementState,
+        previewMode,
+        project.tokens
+      ),
+    [activePage.root, breakpoint, elementState, previewMode, project.tokens]
   );
 
   const isRootSelected = selectedNode?.id === activePage.root.id;

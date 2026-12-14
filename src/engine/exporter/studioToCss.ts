@@ -73,6 +73,7 @@ const PROP_TO_CSS: Record<keyof StyleProps, string> = {
   textDecoration: "text-decoration",
   textTransform: "text-transform",
   textShadow: "text-shadow",
+  whiteSpace: "white-space",
   transform: "transform",
   transformOrigin: "transform-origin",
   transitionProperty: "transition-property",

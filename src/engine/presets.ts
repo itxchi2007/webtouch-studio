@@ -22,9 +22,9 @@ export interface ElementTemplate {
 export const ELEMENT_TEMPLATES: ElementTemplate[] = [
   {
     id: "section",
-    label: "Section",
+    label: "Page Section",
     category: "layout",
-    description: "Full-width responsive container section",
+    description: "Full-width section area to hold cards and text",
     create: () => ({
       id: createNodeId("sec"),
       name: "Section",
@@ -60,9 +60,9 @@ export const ELEMENT_TEMPLATES: ElementTemplate[] = [
   },
   {
     id: "grid",
-    label: "Responsive Grid",
+    label: "Card Grid",
     category: "layout",
-    description: "3-col PC -> 2-col Tablet -> 1-col Mobile",
+    description: "Rows of cards (3 on PC, 2 on Tablet, 1 on Mobile)",
     create: () => ({
       id: createNodeId("grid"),
       name: "Bento Grid",
@@ -95,9 +95,9 @@ export const ELEMENT_TEMPLATES: ElementTemplate[] = [
   },
   {
     id: "tile",
-    label: "Glass Tile",
+    label: "Feature Card",
     category: "widget",
-    description: "KWGT-style customizable frosted glass tile",
+    description: "Frosted glass card or tile",
     create: () => ({
       id: createNodeId("tile"),
       name: "Glass Tile",
@@ -183,9 +183,9 @@ export const ELEMENT_TEMPLATES: ElementTemplate[] = [
   },
   {
     id: "button",
-    label: "Action Button",
+    label: "Button",
     category: "basic",
-    description: "Interactive gradient CTA button",
+    description: "Clickable gradient button",
     create: () => ({
       id: createNodeId("btn"),
       name: "Action Button",
@@ -242,9 +242,9 @@ export const ELEMENT_TEMPLATES: ElementTemplate[] = [
   },
   {
     id: "heading",
-    label: "Heading",
+    label: "Big Title",
     category: "basic",
-    description: "Display headline with responsive sizing",
+    description: "Headline text",
     create: () => ({
       id: createNodeId("h2"),
       name: "Heading",
@@ -278,9 +278,9 @@ export const ELEMENT_TEMPLATES: ElementTemplate[] = [
   },
   {
     id: "text",
-    label: "Text Block",
+    label: "Paragraph",
     category: "basic",
-    description: "Paragraph or label element",
+    description: "Body text block",
     create: () => ({
       id: createNodeId("txt"),
       name: "Text",

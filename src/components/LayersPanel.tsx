@@ -211,7 +211,7 @@ export const LayersPanel: React.FC<{ mode?: "full" | "add-only" }> = ({ mode = "
     <div className="flex flex-col h-full text-zinc-100">
       <div className="p-3.5 border-b border-white/8">
         <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2.5">
-          Add Widget / Element
+          Add to Page
         </div>
         <div className="grid grid-cols-2 gap-2">
           {ELEMENT_TEMPLATES.map((tpl) => (
@@ -238,7 +238,7 @@ export const LayersPanel: React.FC<{ mode?: "full" | "add-only" }> = ({ mode = "
         <div className="flex-1 overflow-y-auto p-3.5">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-              Layers · Drag to Reorder
+              Page Outline (Drag to Reorder)
             </span>
           </div>
           <LayerRow

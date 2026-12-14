@@ -93,6 +93,7 @@ export interface StyleProps {
   textDecoration?: string;
   textTransform?: string;
   textShadow?: string;
+  whiteSpace?: string;
 
   // Transform & Transitions
   transform?: string;

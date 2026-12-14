@@ -99,8 +99,8 @@ export const TopBar: React.FC = () => {
           {(
             [
               { id: "desktop", icon: <Monitor className="w-3.5 h-3.5" />, label: "PC" },
-              { id: "tablet", icon: <Tablet className="w-3.5 h-3.5" />, label: "Tab" },
-              { id: "mobile", icon: <Smartphone className="w-3.5 h-3.5" />, label: "Mob" },
+              { id: "tablet", icon: <Tablet className="w-3.5 h-3.5" />, label: "Tablet" },
+              { id: "mobile", icon: <Smartphone className="w-3.5 h-3.5" />, label: "Phone" },
             ] as { id: Breakpoint; icon: React.ReactNode; label: string }[]
           ).map((bp) => (
             <button
@@ -170,10 +170,10 @@ export const TopBar: React.FC = () => {
               ? "bg-emerald-400 text-zinc-950 shadow-md"
               : "bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-100"
           }`}
-          title="Toggle live interactive preview"
+          title="Test your website as a visitor"
         >
           {previewMode ? <Pencil className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-          <span className="hidden md:inline">{previewMode ? "Edit" : "Preview"}</span>
+          <span className="hidden md:inline">{previewMode ? "Edit Mode" : "Test Site"}</span>
         </button>
 
         <button
