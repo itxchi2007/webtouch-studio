@@ -133,6 +133,8 @@ const CanvasNodeView: React.FC<NodeRendererProps> = ({ node, isRoot }) => {
   const previewMode = useStudioStore((s) => s.previewMode);
   const selectedNodeId = useStudioStore((s) => s.selectedNodeId);
   const selectNode = useStudioStore((s) => s.selectNode);
+  const updateNodeMeta = useStudioStore((s) => s.updateNodeMeta);
+  const [inlineEditing, setInlineEditing] = useState(false);
 
   const isSelected = !previewMode && selectedNodeId === node.id;
   const isHidden = node.hiddenOn?.includes(breakpoint) ?? false;
@@ -142,6 +144,9 @@ const CanvasNodeView: React.FC<NodeRendererProps> = ({ node, isRoot }) => {
   }
 
   const inlineStyle = mergeResponsiveStyle(node, breakpoint, elementState, previewMode);
+  if (node.textContent?.includes("\n")) {
+    inlineStyle.whiteSpace = inlineStyle.whiteSpace ?? "pre-line";
+  }
   if (isHidden && !previewMode) {
     inlineStyle.opacity = 0.28;
     inlineStyle.outline = "1px dashed rgba(244, 63, 94, 0.7)";
@@ -168,6 +173,13 @@ const CanvasNodeView: React.FC<NodeRendererProps> = ({ node, isRoot }) => {
     e.stopPropagation();
     e.preventDefault();
     selectNode(node.id);
+  };
+
+  const handleDoubleClick = (e: React.MouseEvent) => {
+    if (previewMode || node.children.length > 0) return;
+    if (node.tagName === "img" || node.tagName === "hr" || node.tagName === "svg") return;
+    e.stopPropagation();
+    setInlineEditing(true);
   };
 
   const Tag = (node.tagName === "body" ? "div" : node.tagName || "div") as React.ElementType;
@@ -209,9 +221,20 @@ const CanvasNodeView: React.FC<NodeRendererProps> = ({ node, isRoot }) => {
         ...inlineStyle,
         position: inlineStyle.position ?? (isRoot ? "relative" : undefined),
       }}
+      contentEditable={inlineEditing}
+      suppressContentEditableWarning
       onClick={handleClick}
+      onDoubleClick={handleDoubleClick}
+      onBlur={(e: React.FocusEvent<HTMLElement>) => {
+        if (!inlineEditing) return;
+        setInlineEditing(false);
+        const nextText = e.currentTarget.innerText;
+        if (nextText !== (node.textContent ?? "")) {
+          updateNodeMeta(node.id, { textContent: nextText });
+        }
+      }}
     >
-      {resolveKwgtFormulas(node.textContent)}
+      {inlineEditing ? node.textContent : resolveKwgtFormulas(node.textContent)}
       {node.children.map((child) => (
         <CanvasNodeView key={child.id} node={child} />
       ))}

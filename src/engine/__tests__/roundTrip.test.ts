@@ -60,4 +60,15 @@ describe("WebTouch HTML/CSS Importer & Exporter", () => {
     expect(reimported.id).toBe(project.id);
     expect(reimported.pages[0].root.children[0].children[1].textContent).toBe("Explore");
   });
+
+  it("preserves explicit newlines as <br /> on HTML export and restores them on import", () => {
+    const project = importWebsiteFromFiles({
+      "index.html": `<html><body><h1>Line One<br />Line Two</h1></body></html>`,
+    });
+    const heading = project.pages[0].root.children[0];
+    expect(heading.textContent).toBe("Line One\nLine Two");
+
+    const exported = exportStudioProject(project, { includeStudioJson: false });
+    expect(exported["index.html"]).toContain("Line One<br />\nLine Two");
+  });
 });

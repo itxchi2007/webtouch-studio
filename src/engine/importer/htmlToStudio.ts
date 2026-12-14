@@ -290,14 +290,23 @@ function convertDomToStudioNode(
   originalFile: string
 ): StudioNode {
   const elementChildren = el.children.filter(
-    (c) => c.kind === "element" && c.tagName !== "script" && c.tagName !== "style"
+    (c) =>
+      c.kind === "element" &&
+      c.tagName !== "script" &&
+      c.tagName !== "style" &&
+      c.tagName !== "br"
   );
   const directText = el.children
-    .filter((c) => c.kind === "text")
-    .map((c) => c.text ?? "")
-    .join(" ")
-    .replace(/\s+/g, " ")
-    .trim();
+    .map((c) => {
+      if (c.kind === "text") return c.text ?? "";
+      if (c.kind === "element" && c.tagName === "br") return "\n";
+      return "";
+    })
+    .join("")
+    .split("\n")
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .join("\n")
+    .replace(/^\n+|\n+$/g, "");
 
   const type = inferNodeType(el, elementChildren.length > 0);
   const styles: ResponsiveStateStyles = createEmptyResponsiveStyles();

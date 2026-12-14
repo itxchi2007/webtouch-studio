@@ -14,7 +14,8 @@ function escapeText(val: string): string {
   return val
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+    .replace(/>/g, "&gt;")
+    .replace(/\r?\n/g, "<br />\n");
 }
 
 function renderNodeHtml(node: StudioNode, indent = "  "): string {

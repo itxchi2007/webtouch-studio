@@ -161,6 +161,7 @@ function persistProject(project: StudioProject): void {
 }
 
 export type InspectorTab = "content" | "layout" | "paint" | "type" | "motion";
+export type InspectorMode = "easy" | "pro";
 export type MobileSheet = "none" | "layers" | "add" | "inspector" | "github";
 export type ExpressiveTheme = "iris" | "cyan" | "rose" | "emerald" | "amber";
 
@@ -173,6 +174,7 @@ interface StudioState {
   breakpoint: Breakpoint;
   elementState: ElementState;
   inspectorTab: InspectorTab;
+  inspectorMode: InspectorMode;
   previewMode: boolean;
   zoom: number;
   mobileSheet: MobileSheet;
@@ -199,6 +201,7 @@ interface StudioState {
   setBreakpoint: (bp: Breakpoint) => void;
   setElementState: (state: ElementState) => void;
   setInspectorTab: (tab: InspectorTab) => void;
+  setInspectorMode: (mode: InspectorMode) => void;
   setPreviewMode: (preview: boolean) => void;
   setZoom: (zoom: number) => void;
   setMobileSheet: (sheet: MobileSheet) => void;
@@ -275,6 +278,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
     breakpoint: "desktop",
     elementState: "default",
     inspectorTab: "paint",
+    inspectorMode: "easy",
     previewMode: false,
     zoom: 1,
     mobileSheet: "none",
@@ -352,6 +356,14 @@ export const useStudioStore = create<StudioState>((set, get) => {
     setBreakpoint: (breakpoint) => set({ breakpoint }),
     setElementState: (elementState) => set({ elementState }),
     setInspectorTab: (inspectorTab) => set({ inspectorTab }),
+    setInspectorMode: (inspectorMode) =>
+      set((s) => ({
+        inspectorMode,
+        elementState:
+          inspectorMode === "easy" && (s.elementState === "active" || s.elementState === "focus")
+            ? "default"
+            : s.elementState,
+      })),
     setPreviewMode: (previewMode) => set({ previewMode }),
     setZoom: (zoom) => set({ zoom: Math.min(1.5, Math.max(0.4, zoom)) }),
     setMobileSheet: (mobileSheet) => set({ mobileSheet }),

@@ -131,10 +131,16 @@ export function exportPatchedReactRepo(
         node.textContent !== undefined &&
         node.textContent !== meta.originalText
       ) {
+        const jsxTextReplacement = node.textContent.includes("\n")
+          ? node.textContent
+              .split(/\r?\n/)
+              .map((line) => line)
+              .join("<br />")
+          : node.textContent;
         patches.push({
           start: meta.textStart,
           end: meta.textEnd,
-          replacement: node.textContent,
+          replacement: jsxTextReplacement,
         });
       }
     }

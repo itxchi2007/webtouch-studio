@@ -1,7 +1,13 @@
 import React, { useMemo, useState } from "react";
 import {
-  Layers,
-  Layout,
+  AlignCenter,
+  AlignJustify,
+  AlignLeft,
+  AlignRight,
+  ArrowDown,
+  ArrowRight,
+  LayoutGrid,
+  MoveHorizontal,
   Palette,
   Play,
   Plus,
@@ -33,27 +39,65 @@ import {
 } from "../store/studioStore";
 
 const TABS: { id: InspectorTab; label: string; icon: React.ReactNode }[] = [
-  { id: "paint", label: "Paint", icon: <Palette className="w-3.5 h-3.5" /> },
-  { id: "layout", label: "Layout", icon: <Layout className="w-3.5 h-3.5" /> },
-  { id: "type", label: "Type", icon: <TypeIcon className="w-3.5 h-3.5" /> },
-  { id: "motion", label: "Motion", icon: <Sparkles className="w-3.5 h-3.5" /> },
-  { id: "content", label: "Node", icon: <Layers className="w-3.5 h-3.5" /> },
+  { id: "paint", label: "Look", icon: <Palette className="w-3.5 h-3.5" /> },
+  { id: "layout", label: "Align", icon: <MoveHorizontal className="w-3.5 h-3.5" /> },
+  { id: "type", label: "Font", icon: <TypeIcon className="w-3.5 h-3.5" /> },
+  { id: "motion", label: "Animate", icon: <Sparkles className="w-3.5 h-3.5" /> },
+  { id: "content", label: "Text", icon: <TypeIcon className="w-3.5 h-3.5" /> },
+];
+
+const COLOR_SWATCHES = [
+  "transparent",
+  "#ffffff",
+  "#e2e8f0",
+  "#94a3b8",
+  "#1e293b",
+  "#090b10",
+  "#6366f1",
+  "#8b5cf6",
+  "#22d3ee",
+  "#10b981",
+  "#fb7185",
+  "#fbbf24",
 ];
 
 const GRADIENT_PRESETS = [
   { label: "Indigo Cyan", val: "linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #06b6d4 100%)" },
-  { label: "Sunset", val: "linear-gradient(135deg, #f43f5e 0%, #fb923c 100%)" },
-  { label: "Emerald", val: "linear-gradient(135deg, #10b981 0%, #06b6d4 100%)" },
-  { label: "Obsidian Glass", val: "linear-gradient(160deg, rgba(30,41,59,0.85) 0%, rgba(15,23,42,0.92) 100%)" },
+  { label: "Sunset Glow", val: "linear-gradient(135deg, #f43f5e 0%, #fb923c 100%)" },
+  { label: "Mint Breeze", val: "linear-gradient(135deg, #10b981 0%, #06b6d4 100%)" },
+  { label: "Dark Glass", val: "linear-gradient(160deg, rgba(30,41,59,0.85) 0%, rgba(15,23,42,0.92) 100%)" },
 ];
 
 const SHADOW_PRESETS = [
-  { label: "None", val: "none" },
+  { label: "Flat", val: "none" },
   { label: "Soft", val: "0 8px 24px rgba(0, 0, 0, 0.25)" },
-  { label: "Elevated", val: "0 18px 44px rgba(0, 0, 0, 0.45)" },
-  { label: "Indigo Glow", val: "0 12px 34px rgba(99, 102, 241, 0.45)" },
-  { label: "Cyan Glow", val: "0 12px 34px rgba(34, 211, 238, 0.4)" },
+  { label: "Floating", val: "0 18px 44px rgba(0, 0, 0, 0.45)" },
+  { label: "Neon", val: "0 12px 34px rgba(99, 102, 241, 0.5)" },
 ];
+
+const ALIGN_CELLS: Array<{
+  id: string;
+  label: string;
+  h: "flex-start" | "center" | "flex-end";
+  v: "flex-start" | "center" | "flex-end";
+  textAlign: "left" | "center" | "right";
+}> = [
+  { id: "tl", label: "Top Left", h: "flex-start", v: "flex-start", textAlign: "left" },
+  { id: "tc", label: "Top Center", h: "center", v: "flex-start", textAlign: "center" },
+  { id: "tr", label: "Top Right", h: "flex-end", v: "flex-start", textAlign: "right" },
+  { id: "ml", label: "Middle Left", h: "flex-start", v: "center", textAlign: "left" },
+  { id: "mc", label: "Dead Center", h: "center", v: "center", textAlign: "center" },
+  { id: "mr", label: "Middle Right", h: "flex-end", v: "center", textAlign: "right" },
+  { id: "bl", label: "Bottom Left", h: "flex-start", v: "flex-end", textAlign: "left" },
+  { id: "bc", label: "Bottom Center", h: "center", v: "flex-end", textAlign: "center" },
+  { id: "br", label: "Bottom Right", h: "flex-end", v: "flex-end", textAlign: "right" },
+];
+
+function parsePx(raw: string | undefined, fallback = 0): number {
+  if (!raw) return fallback;
+  const m = raw.match(/-?\d+(?:\.\d+)?/);
+  return m ? Number(m[0]) : fallback;
+}
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return <label className="block text-[11px] font-medium text-zinc-400 mb-1">{children}</label>;
@@ -107,27 +151,52 @@ function ColorInput({
   value,
   onChange,
   placeholder = "#ffffff",
+  showSwatches = false,
 }: {
   value: string;
   onChange: (val: string) => void;
   placeholder?: string;
+  showSwatches?: boolean;
 }) {
   const safeHex = /^#[0-9a-fA-F]{6}$/.test(value) ? value : "#8b93ff";
   return (
-    <div className="flex items-center gap-1.5">
-      <input
-        type="color"
-        value={safeHex}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-8 h-8 rounded-full bg-transparent border border-white/15 cursor-pointer shrink-0 p-0.5"
-      />
-      <input
-        type="text"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        className="w-full px-3 py-1.5 rounded-xl bg-black/25 border border-white/10 focus:border-[var(--m3-primary)] focus:outline-none text-xs text-zinc-100 font-mono"
-      />
+    <div className="space-y-2">
+      {showSwatches && (
+        <div className="flex flex-wrap gap-1.5">
+          {COLOR_SWATCHES.map((swatch) => (
+            <button
+              key={swatch}
+              type="button"
+              onClick={() => onChange(swatch)}
+              className={`w-6 h-6 rounded-full border m3-spring ${
+                value === swatch ? "scale-115 ring-2 ring-white" : "border-white/20 hover:scale-110"
+              }`}
+              style={{
+                background:
+                  swatch === "transparent"
+                    ? "repeating-conic-gradient(#334155 0% 25%, #0f172a 0% 50%) 50% / 10px 10px"
+                    : swatch,
+              }}
+              title={swatch}
+            />
+          ))}
+        </div>
+      )}
+      <div className="flex items-center gap-1.5">
+        <input
+          type="color"
+          value={safeHex}
+          onChange={(e) => onChange(e.target.value)}
+          className="w-8 h-8 rounded-full bg-transparent border border-white/15 cursor-pointer shrink-0 p-0.5"
+        />
+        <input
+          type="text"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          className="w-full px-3 py-1.5 rounded-xl bg-black/25 border border-white/10 focus:border-[var(--m3-primary)] focus:outline-none text-xs text-zinc-100 font-mono"
+        />
+      </div>
     </div>
   );
 }
@@ -139,8 +208,11 @@ export const InspectorPanel: React.FC = () => {
   const breakpoint = useStudioStore((s) => s.breakpoint);
   const elementState = useStudioStore((s) => s.elementState);
   const inspectorTab = useStudioStore((s) => s.inspectorTab);
+  const inspectorMode = useStudioStore((s) => s.inspectorMode);
+
   const setElementState = useStudioStore((s) => s.setElementState);
   const setInspectorTab = useStudioStore((s) => s.setInspectorTab);
+  const setInspectorMode = useStudioStore((s) => s.setInspectorMode);
   const updateNodeMeta = useStudioStore((s) => s.updateNodeMeta);
   const updateNodeStyle = useStudioStore((s) => s.updateNodeStyle);
   const clearNodeBreakpointState = useStudioStore((s) => s.clearNodeBreakpointState);
@@ -153,14 +225,12 @@ export const InspectorPanel: React.FC = () => {
 
   const [newTokenKey, setNewTokenKey] = useState("--wt-brand");
   const [newTokenVal, setNewTokenVal] = useState("#6366f1");
-
   const [animFilter, setAnimFilter] = useState<AnimationCategory | "all">("all");
   const [motionView, setMotionView] = useState<"recipes" | "presets" | "custom">("recipes");
   const [gradStart, setGradStart] = useState("#6366f1");
   const [gradEnd, setGradEnd] = useState("#22d3ee");
   const [gradAngle, setGradAngle] = useState("135");
 
-  // Custom keyframe builder state
   const [customTrigger, setCustomTrigger] = useState<AnimationTrigger>("mount");
   const [customDuration, setCustomDuration] = useState(550);
   const [customDelay, setCustomDelay] = useState(0);
@@ -198,8 +268,8 @@ export const InspectorPanel: React.FC = () => {
 
   if (!node) {
     return (
-      <div className="h-full flex items-center justify-center p-6 text-center text-xs text-zinc-500">
-        Select any button, tile, section, or text element on the canvas to customize it.
+      <div className="h-full flex items-center justify-center p-6 text-center text-xs text-zinc-400">
+        Tap or click any button, tile, heading, or card on the canvas to customize it.
       </div>
     );
   }
@@ -227,11 +297,45 @@ export const InspectorPanel: React.FC = () => {
 
   const blurMatch = val("backdropFilter").match(/blur\((\d+)/);
   const currentBlur = blurMatch ? Number(blurMatch[1]) : 0;
+  const currentRadius = parsePx(val("borderTopLeftRadius"), 0);
+  const currentGap = parsePx(val("gap"), 16);
+  const currentPad = parsePx(val("paddingTop"), 0);
+  const currentMarginV = parsePx(val("marginTop"), 0);
+  const currentFontSize = parsePx(val("fontSize"), 16);
+
+  const isVerticalStack = (val("flexDirection") || "column").startsWith("column");
+  const isContainerNode = ["page", "section", "container", "grid", "tile", "card"].includes(node.type);
 
   const toggleBreakpointVisibility = (bp: Breakpoint) => {
     const prev = node.hiddenOn ?? [];
     const next = prev.includes(bp) ? prev.filter((x) => x !== bp) : [...prev, bp];
     updateNodeMeta(node.id, { hiddenOn: next.length > 0 ? next : undefined });
+  };
+
+  const apply3x3Align = (cell: (typeof ALIGN_CELLS)[number]) => {
+    if (isVerticalStack || val("display") === "block" || !val("display")) {
+      setStyle({
+        display: "flex",
+        flexDirection: val("flexDirection") || "column",
+        alignItems: cell.h,
+        justifyContent: cell.v,
+        textAlign: cell.textAlign,
+      });
+    } else {
+      setStyle({
+        display: "flex",
+        justifyContent: cell.h,
+        alignItems: cell.v,
+        textAlign: cell.textAlign,
+      });
+    }
+  };
+
+  const isCellActive = (cell: (typeof ALIGN_CELLS)[number]): boolean => {
+    const curJ = val("justifyContent") || "flex-start";
+    const curA = val("alignItems") || "stretch";
+    if (isVerticalStack) return curA === cell.h && curJ === cell.v;
+    return curJ === cell.h && curA === cell.v;
   };
 
   const filteredPresets = ANIMATION_PRESETS.filter(
@@ -251,51 +355,83 @@ export const InspectorPanel: React.FC = () => {
     triggerCanvasReplay();
   };
 
+  const isPro = inspectorMode === "pro";
+
   return (
     <div className="flex flex-col h-full text-zinc-100">
       <style>{previewKeyframesCss}</style>
 
-      {/* Expressive Header */}
+      {/* Header + Easy/Pro Switch */}
       <div className="p-3.5 border-b border-white/8 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="text-xs font-bold text-white truncate">{node.name}</div>
-            <div className="text-[10px] text-zinc-400 font-mono">
-              &lt;{node.tagName}&gt; · {node.type}
+            <div className="text-[10px] text-zinc-400">
+              {breakpoint === "desktop" ? "Editing PC" : breakpoint === "tablet" ? "Editing Tablet" : "Editing Mobile"}
+              {isPro ? ` · <${node.tagName}>` : ""}
             </div>
           </div>
-          {(breakpoint !== "desktop" || elementState !== "default") && directOverrideCount > 0 && (
-            <button
-              type="button"
-              onClick={() => clearNodeBreakpointState(node.id, breakpoint, elementState)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-[10px] font-semibold m3-spring shrink-0"
-              title="Reset overrides for this breakpoint & state"
-            >
-              <RotateCcw className="w-3 h-3" />
-              Reset ({directOverrideCount})
-            </button>
-          )}
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {(breakpoint !== "desktop" || elementState !== "default") && directOverrideCount > 0 && (
+              <button
+                type="button"
+                onClick={() => clearNodeBreakpointState(node.id, breakpoint, elementState)}
+                className="p-1.5 rounded-full bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 m3-spring"
+                title={`Reset ${directOverrideCount} override(s)`}
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            )}
+            <div className="flex p-0.5 rounded-full bg-black/35 border border-white/10 text-[10px]">
+              <button
+                type="button"
+                onClick={() => setInspectorMode("easy")}
+                className={`px-2.5 py-1 rounded-full font-bold m3-spring ${
+                  !isPro ? "m3-primary-btn" : "text-zinc-400 hover:text-zinc-100"
+                }`}
+              >
+                Easy
+              </button>
+              <button
+                type="button"
+                onClick={() => setInspectorMode("pro")}
+                className={`px-2.5 py-1 rounded-full font-bold m3-spring ${
+                  isPro ? "m3-primary-btn" : "text-zinc-400 hover:text-zinc-100"
+                }`}
+              >
+                Pro
+              </button>
+            </div>
+          </div>
         </div>
 
-        {/* M3 Expressive Segmented State Switcher */}
-        <div className="grid grid-cols-4 gap-1 p-1 rounded-full bg-black/30 border border-white/10">
-          {(["default", "hover", "active", "focus"] as ElementState[]).map((st) => (
+        {/* State Switcher (Simple: Normal / Hover | Pro: All 4) */}
+        <div
+          className={`grid gap-1 p-1 rounded-full bg-black/30 border border-white/10 ${
+            isPro ? "grid-cols-4" : "grid-cols-2"
+          }`}
+        >
+          {(isPro
+            ? (["default", "hover", "active", "focus"] as ElementState[])
+            : (["default", "hover"] as ElementState[])
+          ).map((st) => (
             <button
               key={st}
               type="button"
               onClick={() => setElementState(st)}
-              className={`py-1 rounded-full text-[11px] font-semibold capitalize m3-spring ${
+              className={`py-1 rounded-full text-[11px] font-semibold m3-spring ${
                 elementState === st
-                  ? "m3-primary-btn shadow"
+                  ? "m3-tonal"
                   : "text-zinc-400 hover:text-zinc-100"
               }`}
             >
-              {st === "default" ? "Normal" : `:${st}`}
+              {st === "default" ? "Normal" : st === "hover" ? (isPro ? ":hover" : "When Hovered") : `:${st}`}
             </button>
           ))}
         </div>
 
-        {/* M3 Expressive Tab Chips */}
+        {/* Friendly Tabs */}
         <div className="grid grid-cols-5 gap-1.5">
           {TABS.map((tab) => (
             <button
@@ -317,83 +453,21 @@ export const InspectorPanel: React.FC = () => {
 
       {/* Body */}
       <div className="flex-1 overflow-y-auto p-3.5 space-y-4">
+        {/* ================= LOOK (PAINT) ================= */}
         {inspectorTab === "paint" && (
           <>
-            <div className="space-y-2.5">
+            {/* 1-Click Surface Recipes */}
+            <div className="space-y-2">
               <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                Background & Gradient
+                1-Click Surface Style
               </div>
-              <div>
-                <FieldLabel>Background Color</FieldLabel>
-                <ColorInput
-                  value={val("backgroundColor")}
-                  onChange={(v) => setStyle({ backgroundColor: v })}
-                  placeholder="transparent or rgba(...)"
-                />
-              </div>
-
-              <div>
-                <FieldLabel>Quick Gradients</FieldLabel>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {GRADIENT_PRESETS.map((g) => (
-                    <button
-                      key={g.label}
-                      type="button"
-                      onClick={() => setStyle({ backgroundImage: g.val })}
-                      className="flex items-center gap-2 px-2.5 py-2 rounded-2xl m3-elevated hover:brightness-125 text-[11px] text-zinc-100 m3-spring"
-                    >
-                      <span
-                        className="w-4 h-4 rounded-full shrink-0 border border-white/20"
-                        style={{ backgroundImage: g.val }}
-                      />
-                      <span className="truncate">{g.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="p-3 rounded-2xl m3-elevated space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-zinc-200">Custom Gradient</span>
-                  {val("backgroundImage") && (
-                    <button
-                      type="button"
-                      onClick={() => setStyle({ backgroundImage: "" })}
-                      className="text-[10px] text-rose-400 hover:underline"
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  <ColorInput value={gradStart} onChange={setGradStart} />
-                  <ColorInput value={gradEnd} onChange={setGradEnd} />
-                  <TextInput value={gradAngle} onChange={setGradAngle} placeholder="135" />
-                </div>
+              <div className="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
                   onClick={() =>
                     setStyle({
-                      backgroundImage: `linear-gradient(${gradAngle || 135}deg, ${gradStart}, ${gradEnd})`,
-                    })
-                  }
-                  className="w-full py-1.5 rounded-full m3-tonal hover:brightness-110 text-[11px] font-semibold m3-spring"
-                >
-                  Apply Linear Gradient
-                </button>
-              </div>
-            </div>
-
-            <div className="space-y-2.5 pt-2 border-t border-white/8">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                  Glassmorphism & Surface
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setStyle({
-                      backgroundColor: "rgba(30, 41, 59, 0.52)",
+                      backgroundColor: "rgba(30, 41, 59, 0.55)",
+                      backgroundImage: "",
                       backdropFilter: "blur(18px)",
                       borderTopWidth: "1px",
                       borderRightWidth: "1px",
@@ -401,24 +475,186 @@ export const InspectorPanel: React.FC = () => {
                       borderLeftWidth: "1px",
                       borderStyle: "solid",
                       borderColor: "rgba(255, 255, 255, 0.2)",
+                      boxShadow: "0 16px 40px rgba(0, 0, 0, 0.35)",
                     })
                   }
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full m3-tonal text-[10px] font-semibold m3-spring"
+                  className="flex items-center gap-2 px-3 py-2 rounded-2xl m3-tonal text-xs font-semibold m3-spring"
                 >
-                  <Wand2 className="w-3 h-3" />
-                  1-Click Glass
+                  <Wand2 className="w-3.5 h-3.5 shrink-0" />
+                  Frosted Glass
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStyle({
+                      backgroundColor: "#141824",
+                      backgroundImage: "",
+                      backdropFilter: "",
+                      borderTopWidth: "1px",
+                      borderRightWidth: "1px",
+                      borderBottomWidth: "1px",
+                      borderLeftWidth: "1px",
+                      borderStyle: "solid",
+                      borderColor: "rgba(148, 163, 184, 0.18)",
+                      boxShadow: "0 12px 28px rgba(0, 0, 0, 0.35)",
+                    })
+                  }
+                  className="px-3 py-2 rounded-2xl m3-elevated hover:brightness-125 text-xs font-semibold text-left"
+                >
+                  Clean Dark Card
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStyle({
+                      backgroundImage: "linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #06b6d4 100%)",
+                      color: "#ffffff",
+                      borderTopWidth: "0px",
+                      borderRightWidth: "0px",
+                      borderBottomWidth: "0px",
+                      borderLeftWidth: "0px",
+                      boxShadow: "0 12px 30px rgba(99, 102, 241, 0.45)",
+                    })
+                  }
+                  className="px-3 py-2 rounded-2xl m3-elevated hover:brightness-125 text-xs font-semibold text-left"
+                >
+                  Gradient Pop
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStyle({
+                      backgroundColor: "transparent",
+                      backgroundImage: "",
+                      backdropFilter: "",
+                      boxShadow: "none",
+                      borderTopWidth: "0px",
+                      borderRightWidth: "0px",
+                      borderBottomWidth: "0px",
+                      borderLeftWidth: "0px",
+                    })
+                  }
+                  className="px-3 py-2 rounded-2xl m3-elevated hover:brightness-125 text-xs font-semibold text-left"
+                >
+                  Minimal Clear
                 </button>
               </div>
+            </div>
 
+            {/* Color & Gradients */}
+            <div className="space-y-2.5 pt-2 border-t border-white/8">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                Fill Color
+              </div>
+              <ColorInput
+                value={val("backgroundColor")}
+                onChange={(v) => setStyle({ backgroundColor: v })}
+                placeholder="transparent"
+                showSwatches
+              />
+
+              <FieldLabel>Gradients</FieldLabel>
+              <div className="grid grid-cols-2 gap-1.5">
+                {GRADIENT_PRESETS.map((g) => (
+                  <button
+                    key={g.label}
+                    type="button"
+                    onClick={() => setStyle({ backgroundImage: g.val })}
+                    className="flex items-center gap-2 px-2.5 py-2 rounded-2xl m3-elevated hover:brightness-125 text-[11px] text-zinc-100 m3-spring"
+                  >
+                    <span
+                      className="w-4 h-4 rounded-full shrink-0 border border-white/20"
+                      style={{ backgroundImage: g.val }}
+                    />
+                    <span className="truncate">{g.label}</span>
+                  </button>
+                ))}
+              </div>
+              {val("backgroundImage") && (
+                <button
+                  type="button"
+                  onClick={() => setStyle({ backgroundImage: "" })}
+                  className="text-[11px] text-rose-400 hover:underline"
+                >
+                  Remove gradient
+                </button>
+              )}
+
+              {isPro && (
+                <div className="p-3 rounded-2xl m3-elevated space-y-2">
+                  <span className="text-[11px] font-semibold text-zinc-200">Custom Gradient</span>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <ColorInput value={gradStart} onChange={setGradStart} />
+                    <ColorInput value={gradEnd} onChange={setGradEnd} />
+                    <TextInput value={gradAngle} onChange={setGradAngle} placeholder="135" />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setStyle({
+                        backgroundImage: `linear-gradient(${gradAngle || 135}deg, ${gradStart}, ${gradEnd})`,
+                      })
+                    }
+                    className="w-full py-1.5 rounded-full m3-tonal text-[11px] font-semibold"
+                  >
+                    Apply Gradient
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Sliders: Roundness, Blur, Opacity */}
+            <div className="space-y-3 pt-2 border-t border-white/8">
               <div>
-                <div className="flex justify-between text-[11px] text-zinc-400 mb-1">
-                  <span>Backdrop Blur</span>
-                  <span className="font-mono text-zinc-200">{currentBlur}px</span>
+                <div className="flex justify-between items-center text-[11px] text-zinc-300 mb-1">
+                  <span>Corner Roundness</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-zinc-400">
+                      {currentRadius >= 999 ? "Pill" : `${currentRadius}px`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setStyle({
+                          borderTopLeftRadius: "9999px",
+                          borderTopRightRadius: "9999px",
+                          borderBottomRightRadius: "9999px",
+                          borderBottomLeftRadius: "9999px",
+                        })
+                      }
+                      className="px-2 py-0.5 rounded-full m3-elevated text-[10px]"
+                    >
+                      Pill
+                    </button>
+                  </div>
                 </div>
                 <input
                   type="range"
                   min={0}
                   max={40}
+                  value={Math.min(40, currentRadius)}
+                  onChange={(e) => {
+                    const v = `${e.target.value}px`;
+                    setStyle({
+                      borderTopLeftRadius: v,
+                      borderTopRightRadius: v,
+                      borderBottomRightRadius: v,
+                      borderBottomLeftRadius: v,
+                    });
+                  }}
+                  className="w-full accent-[var(--m3-primary)]"
+                />
+              </div>
+
+              <div>
+                <div className="flex justify-between text-[11px] text-zinc-300 mb-1">
+                  <span>Glass Blur</span>
+                  <span className="font-mono text-zinc-400">{currentBlur}px</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={36}
                   value={currentBlur}
                   onChange={(e) => {
                     const px = Number(e.target.value);
@@ -429,9 +665,11 @@ export const InspectorPanel: React.FC = () => {
               </div>
 
               <div>
-                <div className="flex justify-between text-[11px] text-zinc-400 mb-1">
-                  <span>Opacity</span>
-                  <span className="font-mono text-zinc-200">{val("opacity") || "1"}</span>
+                <div className="flex justify-between text-[11px] text-zinc-300 mb-1">
+                  <span>Visibility (Opacity)</span>
+                  <span className="font-mono text-zinc-400">
+                    {Math.round((val("opacity") ? Number(val("opacity")) : 1) * 100)}%
+                  </span>
                 </div>
                 <input
                   type="range"
@@ -445,375 +683,527 @@ export const InspectorPanel: React.FC = () => {
               </div>
             </div>
 
-            <div className="space-y-2.5 pt-2 border-t border-white/8">
+            {/* Shadow */}
+            <div className="space-y-2 pt-2 border-t border-white/8">
               <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                Borders & Corners
-              </div>
-              <div className="grid grid-cols-3 gap-1.5">
-                <div>
-                  <FieldLabel>Width</FieldLabel>
-                  <TextInput
-                    value={val("borderTopWidth")}
-                    onChange={(v) =>
-                      setStyle({
-                        borderTopWidth: v,
-                        borderRightWidth: v,
-                        borderBottomWidth: v,
-                        borderLeftWidth: v,
-                        borderStyle: val("borderStyle") || "solid",
-                      })
-                    }
-                    placeholder="1px"
-                  />
-                </div>
-                <div>
-                  <FieldLabel>Style</FieldLabel>
-                  <SelectInput
-                    value={val("borderStyle") || "solid"}
-                    onChange={(v) => setStyle({ borderStyle: v })}
-                    options={[
-                      { label: "Solid", value: "solid" },
-                      { label: "Dashed", value: "dashed" },
-                      { label: "Dotted", value: "dotted" },
-                      { label: "None", value: "none" },
-                    ]}
-                  />
-                </div>
-                <div>
-                  <FieldLabel>All Radius</FieldLabel>
-                  <TextInput
-                    value={val("borderTopLeftRadius")}
-                    onChange={(v) =>
-                      setStyle({
-                        borderTopLeftRadius: v,
-                        borderTopRightRadius: v,
-                        borderBottomRightRadius: v,
-                        borderBottomLeftRadius: v,
-                      })
-                    }
-                    placeholder="16px"
-                  />
-                </div>
-              </div>
-              <div>
-                <FieldLabel>Border Color</FieldLabel>
-                <ColorInput
-                  value={val("borderColor")}
-                  onChange={(v) => setStyle({ borderColor: v })}
-                  placeholder="rgba(255,255,255,0.2)"
-                />
+                Shadow Depth
               </div>
               <div className="grid grid-cols-4 gap-1.5">
-                <div>
-                  <FieldLabel>TL</FieldLabel>
-                  <TextInput value={val("borderTopLeftRadius")} onChange={(v) => setStyle({ borderTopLeftRadius: v })} placeholder="0px" />
-                </div>
-                <div>
-                  <FieldLabel>TR</FieldLabel>
-                  <TextInput value={val("borderTopRightRadius")} onChange={(v) => setStyle({ borderTopRightRadius: v })} placeholder="0px" />
-                </div>
-                <div>
-                  <FieldLabel>BR</FieldLabel>
-                  <TextInput value={val("borderBottomRightRadius")} onChange={(v) => setStyle({ borderBottomRightRadius: v })} placeholder="0px" />
-                </div>
-                <div>
-                  <FieldLabel>BL</FieldLabel>
-                  <TextInput value={val("borderBottomLeftRadius")} onChange={(v) => setStyle({ borderBottomLeftRadius: v })} placeholder="0px" />
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-2.5 pt-2 border-t border-white/8">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                Shadow & Transform
-              </div>
-              <div className="flex flex-wrap gap-1.5">
                 {SHADOW_PRESETS.map((s) => (
                   <button
                     key={s.label}
                     type="button"
                     onClick={() => setStyle({ boxShadow: s.val })}
-                    className="px-2.5 py-1 rounded-full m3-elevated hover:brightness-125 text-[10px] font-medium text-zinc-200 m3-spring"
+                    className={`py-1.5 rounded-full text-[11px] font-semibold m3-spring ${
+                      val("boxShadow") === s.val ? "m3-tonal" : "m3-elevated text-zinc-300"
+                    }`}
                   >
                     {s.label}
                   </button>
                 ))}
               </div>
-              <div>
-                <FieldLabel>Box Shadow</FieldLabel>
-                <TextInput
-                  value={val("boxShadow")}
-                  onChange={(v) => setStyle({ boxShadow: v })}
-                  placeholder="0 12px 32px rgba(0,0,0,0.4)"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                <div>
-                  <FieldLabel>Transform</FieldLabel>
-                  <TextInput value={val("transform")} onChange={(v) => setStyle({ transform: v })} placeholder="scale(1.03)" />
-                </div>
-                <div>
-                  <FieldLabel>Filter</FieldLabel>
-                  <TextInput value={val("filter")} onChange={(v) => setStyle({ filter: v })} placeholder="brightness(1.1)" />
-                </div>
-              </div>
             </div>
+
+            {/* Pro CSS Extras */}
+            {isPro && (
+              <div className="space-y-3 pt-2 border-t border-white/8">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                  Pro Border, Corners &amp; Transform
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <div>
+                    <FieldLabel>Border Width</FieldLabel>
+                    <TextInput
+                      value={val("borderTopWidth")}
+                      onChange={(v) =>
+                        setStyle({
+                          borderTopWidth: v,
+                          borderRightWidth: v,
+                          borderBottomWidth: v,
+                          borderLeftWidth: v,
+                          borderStyle: val("borderStyle") || "solid",
+                        })
+                      }
+                      placeholder="1px"
+                    />
+                  </div>
+                  <div>
+                    <FieldLabel>Style</FieldLabel>
+                    <SelectInput
+                      value={val("borderStyle") || "solid"}
+                      onChange={(v) => setStyle({ borderStyle: v })}
+                      options={[
+                        { label: "Solid", value: "solid" },
+                        { label: "Dashed", value: "dashed" },
+                        { label: "Dotted", value: "dotted" },
+                        { label: "None", value: "none" },
+                      ]}
+                    />
+                  </div>
+                  <div>
+                    <FieldLabel>Border Color</FieldLabel>
+                    <ColorInput value={val("borderColor")} onChange={(v) => setStyle({ borderColor: v })} />
+                  </div>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  <div><FieldLabel>TL</FieldLabel><TextInput value={val("borderTopLeftRadius")} onChange={(v) => setStyle({ borderTopLeftRadius: v })} placeholder="0px" /></div>
+                  <div><FieldLabel>TR</FieldLabel><TextInput value={val("borderTopRightRadius")} onChange={(v) => setStyle({ borderTopRightRadius: v })} placeholder="0px" /></div>
+                  <div><FieldLabel>BR</FieldLabel><TextInput value={val("borderBottomRightRadius")} onChange={(v) => setStyle({ borderBottomRightRadius: v })} placeholder="0px" /></div>
+                  <div><FieldLabel>BL</FieldLabel><TextInput value={val("borderBottomLeftRadius")} onChange={(v) => setStyle({ borderBottomLeftRadius: v })} placeholder="0px" /></div>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <div><FieldLabel>Box Shadow</FieldLabel><TextInput value={val("boxShadow")} onChange={(v) => setStyle({ boxShadow: v })} /></div>
+                  <div><FieldLabel>Transform</FieldLabel><TextInput value={val("transform")} onChange={(v) => setStyle({ transform: v })} placeholder="scale(1.03)" /></div>
+                </div>
+              </div>
+            )}
           </>
         )}
 
+        {/* ================= ALIGN (LAYOUT) ================= */}
         {inspectorTab === "layout" && (
           <>
-            <div className="space-y-2.5">
+            {/* Align This Item (Self Alignment) */}
+            <div className="space-y-2">
               <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                Display & Flow ({breakpoint})
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                <div>
-                  <FieldLabel>Display</FieldLabel>
-                  <SelectInput
-                    value={val("display") || "block"}
-                    onChange={(v) => setStyle({ display: v })}
-                    options={[
-                      { label: "Block", value: "block" },
-                      { label: "Flex", value: "flex" },
-                      { label: "Inline Flex", value: "inline-flex" },
-                      { label: "Grid", value: "grid" },
-                      { label: "Inline Block", value: "inline-block" },
-                      { label: "None", value: "none" },
-                    ]}
-                  />
-                </div>
-                <div>
-                  <FieldLabel>Gap</FieldLabel>
-                  <TextInput value={val("gap")} onChange={(v) => setStyle({ gap: v })} placeholder="16px" />
-                </div>
-              </div>
-
-              {(val("display") === "flex" || val("display") === "inline-flex") && (
-                <div className="grid grid-cols-2 gap-1.5 p-3 rounded-2xl m3-elevated">
-                  <div>
-                    <FieldLabel>Direction</FieldLabel>
-                    <SelectInput
-                      value={val("flexDirection") || "row"}
-                      onChange={(v) => setStyle({ flexDirection: v })}
-                      options={[
-                        { label: "Row", value: "row" },
-                        { label: "Column", value: "column" },
-                        { label: "Row Reverse", value: "row-reverse" },
-                        { label: "Col Reverse", value: "column-reverse" },
-                      ]}
-                    />
-                  </div>
-                  <div>
-                    <FieldLabel>Wrap</FieldLabel>
-                    <SelectInput
-                      value={val("flexWrap") || "nowrap"}
-                      onChange={(v) => setStyle({ flexWrap: v })}
-                      options={[
-                        { label: "No Wrap", value: "nowrap" },
-                        { label: "Wrap", value: "wrap" },
-                      ]}
-                    />
-                  </div>
-                  <div>
-                    <FieldLabel>Justify</FieldLabel>
-                    <SelectInput
-                      value={val("justifyContent") || "flex-start"}
-                      onChange={(v) => setStyle({ justifyContent: v })}
-                      options={[
-                        { label: "Start", value: "flex-start" },
-                        { label: "Center", value: "center" },
-                        { label: "End", value: "flex-end" },
-                        { label: "Between", value: "space-between" },
-                        { label: "Around", value: "space-around" },
-                      ]}
-                    />
-                  </div>
-                  <div>
-                    <FieldLabel>Align Items</FieldLabel>
-                    <SelectInput
-                      value={val("alignItems") || "stretch"}
-                      onChange={(v) => setStyle({ alignItems: v })}
-                      options={[
-                        { label: "Stretch", value: "stretch" },
-                        { label: "Start", value: "flex-start" },
-                        { label: "Center", value: "center" },
-                        { label: "End", value: "flex-end" },
-                      ]}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {val("display") === "grid" && (
-                <div className="p-3 rounded-2xl m3-elevated space-y-2">
-                  <FieldLabel>Grid Columns</FieldLabel>
-                  <div className="grid grid-cols-4 gap-1">
-                    {[1, 2, 3, 4].map((cols) => (
-                      <button
-                        key={cols}
-                        type="button"
-                        onClick={() =>
-                          setStyle({ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` })
-                        }
-                        className={`py-1.5 rounded-full text-[11px] font-semibold m3-spring ${
-                          val("gridTemplateColumns") === `repeat(${cols}, minmax(0, 1fr))`
-                            ? "m3-tonal"
-                            : "bg-black/25 text-zinc-400"
-                        }`}
-                      >
-                        {cols} Col
-                      </button>
-                    ))}
-                  </div>
-                  <TextInput
-                    value={val("gridTemplateColumns")}
-                    onChange={(v) => setStyle({ gridTemplateColumns: v })}
-                    placeholder="repeat(3, minmax(0, 1fr))"
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-2 pt-2 border-t border-white/8">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                Sizing & Position
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                <div>
-                  <FieldLabel>Width</FieldLabel>
-                  <TextInput value={val("width")} onChange={(v) => setStyle({ width: v })} placeholder="auto / 100%" />
-                </div>
-                <div>
-                  <FieldLabel>Height</FieldLabel>
-                  <TextInput value={val("height")} onChange={(v) => setStyle({ height: v })} placeholder="auto / 200px" />
-                </div>
-                <div>
-                  <FieldLabel>Max Width</FieldLabel>
-                  <TextInput value={val("maxWidth")} onChange={(v) => setStyle({ maxWidth: v })} placeholder="1200px" />
-                </div>
-                <div>
-                  <FieldLabel>Position</FieldLabel>
-                  <SelectInput
-                    value={val("position") || "static"}
-                    onChange={(v) => setStyle({ position: v })}
-                    options={[
-                      { label: "Static", value: "static" },
-                      { label: "Relative", value: "relative" },
-                      { label: "Absolute", value: "absolute" },
-                      { label: "Sticky", value: "sticky" },
-                    ]}
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-2.5 pt-2 border-t border-white/8">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                Padding (Inner)
+                Align This Item
               </div>
               <div className="grid grid-cols-4 gap-1.5">
-                <div><FieldLabel>Top</FieldLabel><TextInput value={val("paddingTop")} onChange={(v) => setStyle({ paddingTop: v })} placeholder="0px" /></div>
-                <div><FieldLabel>Right</FieldLabel><TextInput value={val("paddingRight")} onChange={(v) => setStyle({ paddingRight: v })} placeholder="0px" /></div>
-                <div><FieldLabel>Bottom</FieldLabel><TextInput value={val("paddingBottom")} onChange={(v) => setStyle({ paddingBottom: v })} placeholder="0px" /></div>
-                <div><FieldLabel>Left</FieldLabel><TextInput value={val("paddingLeft")} onChange={(v) => setStyle({ paddingLeft: v })} placeholder="0px" /></div>
-              </div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 pt-1">
-                Margin (Outer)
-              </div>
-              <div className="grid grid-cols-4 gap-1.5">
-                <div><FieldLabel>Top</FieldLabel><TextInput value={val("marginTop")} onChange={(v) => setStyle({ marginTop: v })} placeholder="0px" /></div>
-                <div><FieldLabel>Right</FieldLabel><TextInput value={val("marginRight")} onChange={(v) => setStyle({ marginRight: v })} placeholder="0px" /></div>
-                <div><FieldLabel>Bottom</FieldLabel><TextInput value={val("marginBottom")} onChange={(v) => setStyle({ marginBottom: v })} placeholder="0px" /></div>
-                <div><FieldLabel>Left</FieldLabel><TextInput value={val("marginLeft")} onChange={(v) => setStyle({ marginLeft: v })} placeholder="0px" /></div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStyle({
+                      alignSelf: "flex-start",
+                      marginLeft: "0px",
+                      marginRight: "auto",
+                      textAlign: "left",
+                    })
+                  }
+                  className="flex flex-col items-center gap-1 py-2 rounded-2xl m3-elevated hover:brightness-125 text-[10px] font-semibold"
+                >
+                  <AlignLeft className="w-3.5 h-3.5" />
+                  Left
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStyle({
+                      alignSelf: "center",
+                      marginLeft: "auto",
+                      marginRight: "auto",
+                      textAlign: "center",
+                    })
+                  }
+                  className="flex flex-col items-center gap-1 py-2 rounded-2xl m3-tonal text-[10px] font-semibold"
+                >
+                  <AlignCenter className="w-3.5 h-3.5" />
+                  Center
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStyle({
+                      alignSelf: "flex-end",
+                      marginLeft: "auto",
+                      marginRight: "0px",
+                      textAlign: "right",
+                    })
+                  }
+                  className="flex flex-col items-center gap-1 py-2 rounded-2xl m3-elevated hover:brightness-125 text-[10px] font-semibold"
+                >
+                  <AlignRight className="w-3.5 h-3.5" />
+                  Right
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStyle({
+                      alignSelf: "stretch",
+                      width: "100%",
+                    })
+                  }
+                  className="flex flex-col items-center gap-1 py-2 rounded-2xl m3-elevated hover:brightness-125 text-[10px] font-semibold"
+                >
+                  <MoveHorizontal className="w-3.5 h-3.5" />
+                  Full
+                </button>
               </div>
             </div>
+
+            {/* Container Arrangement + Visual 3x3 Pad */}
+            {isContainerNode && (
+              <div className="space-y-3 pt-2 border-t border-white/8">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                  Arrange Items Inside
+                </div>
+
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setStyle({ display: "flex", flexDirection: "column" })}
+                    className={`flex flex-col items-center gap-1 py-2.5 rounded-2xl text-[11px] font-semibold m3-spring ${
+                      val("display") === "flex" && isVerticalStack ? "m3-tonal" : "m3-elevated text-zinc-300"
+                    }`}
+                  >
+                    <ArrowDown className="w-4 h-4" />
+                    Stack Down
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStyle({ display: "flex", flexDirection: "row", flexWrap: "wrap" })}
+                    className={`flex flex-col items-center gap-1 py-2.5 rounded-2xl text-[11px] font-semibold m3-spring ${
+                      val("display") === "flex" && !isVerticalStack ? "m3-tonal" : "m3-elevated text-zinc-300"
+                    }`}
+                  >
+                    <ArrowRight className="w-4 h-4" />
+                    Side by Side
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setStyle({
+                        display: "grid",
+                        gridTemplateColumns: val("gridTemplateColumns") || "repeat(3, minmax(0, 1fr))",
+                      })
+                    }
+                    className={`flex flex-col items-center gap-1 py-2.5 rounded-2xl text-[11px] font-semibold m3-spring ${
+                      val("display") === "grid" ? "m3-tonal" : "m3-elevated text-zinc-300"
+                    }`}
+                  >
+                    <LayoutGrid className="w-4 h-4" />
+                    Grid Cards
+                  </button>
+                </div>
+
+                {val("display") === "grid" ? (
+                  <div className="p-3 rounded-2xl m3-elevated space-y-2">
+                    <FieldLabel>Cards Per Row ({breakpoint})</FieldLabel>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {[1, 2, 3, 4].map((cols) => (
+                        <button
+                          key={cols}
+                          type="button"
+                          onClick={() =>
+                            setStyle({ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` })
+                          }
+                          className={`py-2 rounded-full text-xs font-bold m3-spring ${
+                            val("gridTemplateColumns") === `repeat(${cols}, minmax(0, 1fr))`
+                              ? "m3-primary-btn"
+                              : "bg-black/25 text-zinc-300"
+                          }`}
+                        >
+                          {cols}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-3 rounded-2xl m3-elevated space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-zinc-300">
+                        Position Inside Box (Tap Any Dot)
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5 w-36 mx-auto p-2 rounded-2xl bg-black/30 border border-white/10">
+                      {ALIGN_CELLS.map((cell) => {
+                        const active = isCellActive(cell);
+                        return (
+                          <button
+                            key={cell.id}
+                            type="button"
+                            onClick={() => apply3x3Align(cell)}
+                            title={cell.label}
+                            className={`h-8 rounded-xl flex items-center justify-center m3-spring ${
+                              active ? "m3-primary-btn" : "bg-white/5 hover:bg-white/15"
+                            }`}
+                          >
+                            <span
+                              className={`w-2 h-2 rounded-full ${
+                                active ? "bg-zinc-950" : "bg-zinc-400"
+                              }`}
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Friendly Spacing & Width */}
+            <div className="space-y-3 pt-2 border-t border-white/8">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                Spacing &amp; Width
+              </div>
+
+              <div>
+                <FieldLabel>Width Preset</FieldLabel>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setStyle({ width: "auto" })}
+                    className={`py-1.5 rounded-full text-[11px] font-semibold ${
+                      !val("width") || val("width") === "auto" ? "m3-tonal" : "m3-elevated text-zinc-300"
+                    }`}
+                  >
+                    Fit Text
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStyle({ width: "100%" })}
+                    className={`py-1.5 rounded-full text-[11px] font-semibold ${
+                      val("width") === "100%" ? "m3-tonal" : "m3-elevated text-zinc-300"
+                    }`}
+                  >
+                    Full Width
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStyle({ width: "100%", maxWidth: "420px" })}
+                    className={`py-1.5 rounded-full text-[11px] font-semibold ${
+                      val("maxWidth") === "420px" ? "m3-tonal" : "m3-elevated text-zinc-300"
+                    }`}
+                  >
+                    Card Size
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <div className="flex justify-between text-[11px] text-zinc-300 mb-1">
+                  <span>Space Between Items</span>
+                  <span className="font-mono text-zinc-400">{currentGap}px</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={64}
+                  value={Math.min(64, currentGap)}
+                  onChange={(e) => setStyle({ gap: `${e.target.value}px` })}
+                  className="w-full accent-[var(--m3-primary)]"
+                />
+              </div>
+
+              <div>
+                <div className="flex justify-between text-[11px] text-zinc-300 mb-1">
+                  <span>Inner Breathing Room</span>
+                  <span className="font-mono text-zinc-400">{currentPad}px</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={72}
+                  value={Math.min(72, currentPad)}
+                  onChange={(e) => {
+                    const v = `${e.target.value}px`;
+                    setStyle({
+                      paddingTop: v,
+                      paddingBottom: v,
+                      paddingLeft: v,
+                      paddingRight: v,
+                    });
+                  }}
+                  className="w-full accent-[var(--m3-primary)]"
+                />
+              </div>
+
+              <div>
+                <div className="flex justify-between text-[11px] text-zinc-300 mb-1">
+                  <span>Outer Top/Bottom Space</span>
+                  <span className="font-mono text-zinc-400">{currentMarginV}px</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={72}
+                  value={Math.min(72, currentMarginV)}
+                  onChange={(e) => {
+                    const v = `${e.target.value}px`;
+                    setStyle({ marginTop: v, marginBottom: v });
+                  }}
+                  className="w-full accent-[var(--m3-primary)]"
+                />
+              </div>
+            </div>
+
+            {/* Pro CSS Box Model */}
+            {isPro && (
+              <div className="space-y-3 pt-2 border-t border-white/8">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                  Pro CSS Layout &amp; 4-Side Box
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <div>
+                    <FieldLabel>Display</FieldLabel>
+                    <SelectInput
+                      value={val("display") || "block"}
+                      onChange={(v) => setStyle({ display: v })}
+                      options={[
+                        { label: "Block", value: "block" },
+                        { label: "Flex", value: "flex" },
+                        { label: "Inline Flex", value: "inline-flex" },
+                        { label: "Grid", value: "grid" },
+                        { label: "None", value: "none" },
+                      ]}
+                    />
+                  </div>
+                  <div><FieldLabel>Width</FieldLabel><TextInput value={val("width")} onChange={(v) => setStyle({ width: v })} /></div>
+                  <div><FieldLabel>Height</FieldLabel><TextInput value={val("height")} onChange={(v) => setStyle({ height: v })} /></div>
+                  <div><FieldLabel>Max Width</FieldLabel><TextInput value={val("maxWidth")} onChange={(v) => setStyle({ maxWidth: v })} /></div>
+                </div>
+                <FieldLabel>Padding (Top / Right / Bottom / Left)</FieldLabel>
+                <div className="grid grid-cols-4 gap-1.5">
+                  <TextInput value={val("paddingTop")} onChange={(v) => setStyle({ paddingTop: v })} placeholder="T" />
+                  <TextInput value={val("paddingRight")} onChange={(v) => setStyle({ paddingRight: v })} placeholder="R" />
+                  <TextInput value={val("paddingBottom")} onChange={(v) => setStyle({ paddingBottom: v })} placeholder="B" />
+                  <TextInput value={val("paddingLeft")} onChange={(v) => setStyle({ paddingLeft: v })} placeholder="L" />
+                </div>
+                <FieldLabel>Margin (Top / Right / Bottom / Left)</FieldLabel>
+                <div className="grid grid-cols-4 gap-1.5">
+                  <TextInput value={val("marginTop")} onChange={(v) => setStyle({ marginTop: v })} placeholder="T" />
+                  <TextInput value={val("marginRight")} onChange={(v) => setStyle({ marginRight: v })} placeholder="R" />
+                  <TextInput value={val("marginBottom")} onChange={(v) => setStyle({ marginBottom: v })} placeholder="B" />
+                  <TextInput value={val("marginLeft")} onChange={(v) => setStyle({ marginLeft: v })} placeholder="L" />
+                </div>
+              </div>
+            )}
           </>
         )}
 
+        {/* ================= FONT (TYPOGRAPHY) ================= */}
         {inspectorTab === "type" && (
-          <div className="space-y-3">
+          <div className="space-y-3.5">
             <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-              Typography
+              Text Style &amp; Size
             </div>
+
+            <div>
+              <FieldLabel>Text Alignment</FieldLabel>
+              <div className="grid grid-cols-4 gap-1.5">
+                {(
+                  [
+                    { val: "left", icon: <AlignLeft className="w-4 h-4" /> },
+                    { val: "center", icon: <AlignCenter className="w-4 h-4" /> },
+                    { val: "right", icon: <AlignRight className="w-4 h-4" /> },
+                    { val: "justify", icon: <AlignJustify className="w-4 h-4" /> },
+                  ] as const
+                ).map((a) => (
+                  <button
+                    key={a.val}
+                    type="button"
+                    onClick={() => setStyle({ textAlign: a.val })}
+                    className={`py-2 rounded-2xl flex items-center justify-center m3-spring ${
+                      (val("textAlign") || "left") === a.val ? "m3-tonal" : "m3-elevated text-zinc-300"
+                    }`}
+                  >
+                    {a.icon}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="flex justify-between text-[11px] text-zinc-300 mb-1">
+                <span>Font Size</span>
+                <span className="font-mono text-zinc-400">{currentFontSize}px</span>
+              </div>
+              <input
+                type="range"
+                min={11}
+                max={72}
+                value={Math.min(72, Math.max(11, currentFontSize))}
+                onChange={(e) => setStyle({ fontSize: `${e.target.value}px` })}
+                className="w-full accent-[var(--m3-primary)]"
+              />
+              <div className="grid grid-cols-5 gap-1 mt-1.5">
+                {[
+                  { label: "XS", px: "12px" },
+                  { label: "Body", px: "16px" },
+                  { label: "Sub", px: "22px" },
+                  { label: "Title", px: "32px" },
+                  { label: "Hero", px: "46px" },
+                ].map((sz) => (
+                  <button
+                    key={sz.label}
+                    type="button"
+                    onClick={() => setStyle({ fontSize: sz.px })}
+                    className={`py-1 rounded-full text-[10px] font-semibold ${
+                      val("fontSize") === sz.px ? "m3-tonal" : "m3-elevated text-zinc-300"
+                    }`}
+                  >
+                    {sz.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <FieldLabel>Thickness (Weight)</FieldLabel>
+              <div className="grid grid-cols-4 gap-1.5">
+                {[
+                  { label: "Normal", w: "400" },
+                  { label: "Medium", w: "500" },
+                  { label: "Bold", w: "700" },
+                  { label: "Heavy", w: "800" },
+                ].map((wt) => (
+                  <button
+                    key={wt.w}
+                    type="button"
+                    onClick={() => setStyle({ fontWeight: wt.w })}
+                    className={`py-1.5 rounded-full text-[11px] font-semibold ${
+                      (val("fontWeight") || "400") === wt.w ? "m3-tonal" : "m3-elevated text-zinc-300"
+                    }`}
+                  >
+                    {wt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <FieldLabel>Text Color</FieldLabel>
+              <ColorInput
+                value={val("color")}
+                onChange={(v) => setStyle({ color: v })}
+                placeholder="#f8fafc"
+                showSwatches
+              />
+            </div>
+
             <div>
               <FieldLabel>Font Family</FieldLabel>
               <SelectInput
                 value={val("fontFamily") || "'Plus Jakarta Sans', sans-serif"}
                 onChange={(v) => setStyle({ fontFamily: v })}
                 options={[
-                  { label: "Plus Jakarta Sans", value: "'Plus Jakarta Sans', sans-serif" },
-                  { label: "Outfit (Expressive Display)", value: "'Outfit', sans-serif" },
+                  { label: "Plus Jakarta Sans (Modern)", value: "'Plus Jakarta Sans', sans-serif" },
+                  { label: "Outfit (Bold Display)", value: "'Outfit', sans-serif" },
                   { label: "Inter (Clean UI)", value: "'Inter', sans-serif" },
-                  { label: "JetBrains Mono", value: "'JetBrains Mono', monospace" },
+                  { label: "JetBrains Mono (Code)", value: "'JetBrains Mono', monospace" },
                   { label: "System Default", value: "system-ui, sans-serif" },
                 ]}
               />
             </div>
-            <div>
-              <FieldLabel>Text Color</FieldLabel>
-              <ColorInput value={val("color")} onChange={(v) => setStyle({ color: v })} placeholder="#f8fafc" />
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              <div><FieldLabel>Size</FieldLabel><TextInput value={val("fontSize")} onChange={(v) => setStyle({ fontSize: v })} placeholder="16px" /></div>
-              <div>
-                <FieldLabel>Weight</FieldLabel>
-                <SelectInput
-                  value={val("fontWeight") || "400"}
-                  onChange={(v) => setStyle({ fontWeight: v })}
-                  options={[
-                    { label: "Regular (400)", value: "400" },
-                    { label: "Medium (500)", value: "500" },
-                    { label: "SemiBold (600)", value: "600" },
-                    { label: "Bold (700)", value: "700" },
-                    { label: "ExtraBold (800)", value: "800" },
-                  ]}
-                />
+
+            {isPro && (
+              <div className="space-y-2 pt-2 border-t border-white/8">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <div><FieldLabel>Line Height</FieldLabel><TextInput value={val("lineHeight")} onChange={(v) => setStyle({ lineHeight: v })} placeholder="1.5" /></div>
+                  <div><FieldLabel>Letter Spacing</FieldLabel><TextInput value={val("letterSpacing")} onChange={(v) => setStyle({ letterSpacing: v })} placeholder="0em" /></div>
+                </div>
+                <div><FieldLabel>Text Shadow</FieldLabel><TextInput value={val("textShadow")} onChange={(v) => setStyle({ textShadow: v })} /></div>
               </div>
-              <div><FieldLabel>Line Height</FieldLabel><TextInput value={val("lineHeight")} onChange={(v) => setStyle({ lineHeight: v })} placeholder="1.5" /></div>
-              <div><FieldLabel>Letter Spacing</FieldLabel><TextInput value={val("letterSpacing")} onChange={(v) => setStyle({ letterSpacing: v })} placeholder="0em" /></div>
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              <div>
-                <FieldLabel>Align</FieldLabel>
-                <SelectInput
-                  value={val("textAlign") || "left"}
-                  onChange={(v) => setStyle({ textAlign: v })}
-                  options={[
-                    { label: "Left", value: "left" },
-                    { label: "Center", value: "center" },
-                    { label: "Right", value: "right" },
-                    { label: "Justify", value: "justify" },
-                  ]}
-                />
-              </div>
-              <div>
-                <FieldLabel>Transform</FieldLabel>
-                <SelectInput
-                  value={val("textTransform") || "none"}
-                  onChange={(v) => setStyle({ textTransform: v })}
-                  options={[
-                    { label: "None", value: "none" },
-                    { label: "Uppercase", value: "uppercase" },
-                    { label: "Capitalize", value: "capitalize" },
-                    { label: "Lowercase", value: "lowercase" },
-                  ]}
-                />
-              </div>
-            </div>
-            <div>
-              <FieldLabel>Text Shadow</FieldLabel>
-              <TextInput value={val("textShadow")} onChange={(v) => setStyle({ textShadow: v })} placeholder="0 2px 10px rgba(0,0,0,0.5)" />
-            </div>
+            )}
           </div>
         )}
 
+        {/* ================= ANIMATE (MOTION) ================= */}
         {inspectorTab === "motion" && (
           <div className="space-y-3.5">
-            {/* Attached Animations + Live Replay */}
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                Attached Motion ({node.animations.length})
+                Active Animations ({node.animations.length})
               </span>
               <button
                 type="button"
@@ -827,7 +1217,7 @@ export const InspectorPanel: React.FC = () => {
 
             {node.animations.length === 0 ? (
               <div className="p-3 rounded-2xl m3-elevated text-[11px] text-zinc-400">
-                No motion yet. Add a 1-click FX recipe, pick from 27 presets, or craft custom keyframes below!
+                No animation yet—pick any 1-click effect below!
               </div>
             ) : (
               <div className="space-y-2">
@@ -853,31 +1243,23 @@ export const InspectorPanel: React.FC = () => {
 
                       <div className="grid grid-cols-2 gap-1.5">
                         <div>
-                          <FieldLabel>Trigger</FieldLabel>
+                          <FieldLabel>When It Plays</FieldLabel>
                           <SelectInput
                             value={anim.trigger}
                             onChange={(v) =>
                               updateAnimation(node.id, anim.id, { trigger: v as AnimationTrigger })
                             }
                             options={[
-                              { label: "On Load", value: "mount" },
-                              { label: "On Hover", value: "hover" },
-                              { label: "On Tap/Click", value: "tap" },
-                              { label: "On Scroll", value: "scroll" },
-                              { label: "Loop", value: "loop" },
+                              { label: "When Page Loads", value: "mount" },
+                              { label: "When Hovered", value: "hover" },
+                              { label: "When Clicked", value: "tap" },
+                              { label: "When Scrolled Into View", value: "scroll" },
+                              { label: "Loop Forever", value: "loop" },
                             ]}
                           />
                         </div>
                         <div>
-                          <FieldLabel>Easing</FieldLabel>
-                          <SelectInput
-                            value={anim.easing}
-                            onChange={(v) => updateAnimation(node.id, anim.id, { easing: v })}
-                            options={EASING_PRESETS.map((e) => ({ label: e.label, value: e.value }))}
-                          />
-                        </div>
-                        <div>
-                          <FieldLabel>Duration (ms)</FieldLabel>
+                          <FieldLabel>Speed (ms)</FieldLabel>
                           <TextInput
                             value={String(anim.durationMs)}
                             onChange={(v) =>
@@ -885,62 +1267,65 @@ export const InspectorPanel: React.FC = () => {
                             }
                           />
                         </div>
-                        <div>
-                          <FieldLabel>Delay (ms)</FieldLabel>
-                          <TextInput
-                            value={String(anim.delayMs)}
-                            onChange={(v) =>
-                              updateAnimation(node.id, anim.id, { delayMs: Number(v) || 0 })
-                            }
-                          />
-                        </div>
                       </div>
 
-                      <div className="flex items-center justify-between pt-1">
-                        <span className="text-[11px] text-zinc-400">Repeat</span>
-                        <div className="flex gap-1">
-                          {([1, 2, "infinite"] as const).map((it) => (
-                            <button
-                              key={String(it)}
-                              type="button"
-                              onClick={() => updateAnimation(node.id, anim.id, { iterationCount: it })}
-                              className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold m3-spring ${
-                                anim.iterationCount === it
-                                  ? "m3-tonal"
-                                  : "bg-black/25 text-zinc-400"
-                              }`}
-                            >
-                              {it === "infinite" ? "Infinite" : `${it}x`}
-                            </button>
-                          ))}
+                      {isPro && (
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <div>
+                            <FieldLabel>Easing</FieldLabel>
+                            <SelectInput
+                              value={anim.easing}
+                              onChange={(v) => updateAnimation(node.id, anim.id, { easing: v })}
+                              options={EASING_PRESETS.map((e) => ({ label: e.label, value: e.value }))}
+                            />
+                          </div>
+                          <div>
+                            <FieldLabel>Delay (ms)</FieldLabel>
+                            <TextInput
+                              value={String(anim.delayMs)}
+                              onChange={(v) =>
+                                updateAnimation(node.id, anim.id, { delayMs: Number(v) || 0 })
+                              }
+                            />
+                          </div>
                         </div>
-                      </div>
+                      )}
                     </div>
                   );
                 })}
               </div>
             )}
 
-            {/* Motion Studio Mode Switcher */}
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-black/30 border border-white/10">
-              {(
-                [
-                  { id: "recipes", label: "FX Recipes" },
-                  { id: "custom", label: "Keyframes" },
-                  { id: "presets", label: "27 Presets" },
-                ] as const
-              ).map((m) => (
+            <div className={`grid gap-1 p-1 rounded-full bg-black/30 border border-white/10 ${isPro ? "grid-cols-3" : "grid-cols-2"}`}>
+              <button
+                type="button"
+                onClick={() => setMotionView("recipes")}
+                className={`py-1.5 rounded-full text-[11px] font-semibold m3-spring ${
+                  motionView === "recipes" ? "m3-primary-btn" : "text-zinc-400"
+                }`}
+              >
+                1-Click FX
+              </button>
+              <button
+                type="button"
+                onClick={() => setMotionView("presets")}
+                className={`py-1.5 rounded-full text-[11px] font-semibold m3-spring ${
+                  motionView === "presets" ? "m3-primary-btn" : "text-zinc-400"
+                }`}
+              >
+                27 Presets
+              </button>
+              {isPro && (
                 <button
-                  key={m.id}
                   type="button"
-                  onClick={() => setMotionView(m.id)}
+                  onClick={() => setMotionView("custom")}
                   className={`py-1.5 rounded-full text-[11px] font-semibold m3-spring ${
-                    motionView === m.id ? "m3-primary-btn" : "text-zinc-400 hover:text-zinc-100"
+                    motionView === "custom" ? "m3-primary-btn" : "text-zinc-400"
                   }`}
                 >
-                  {m.label}
+                  Keyframes
                 </button>
-              ))}
+              )}
             </div>
 
             {motionView === "recipes" && (
@@ -970,13 +1355,12 @@ export const InspectorPanel: React.FC = () => {
               </div>
             )}
 
-            {motionView === "custom" && (
+            {motionView === "custom" && isPro && (
               <div className="p-3 rounded-2xl m3-elevated space-y-3">
                 <div className="flex items-center gap-2 text-xs font-bold text-white">
                   <SlidersHorizontal className="w-3.5 h-3.5" style={{ color: "var(--m3-primary)" }} />
                   Custom Keyframe Builder
                 </div>
-
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <FieldLabel>Trigger</FieldLabel>
@@ -1001,112 +1385,29 @@ export const InspectorPanel: React.FC = () => {
                     />
                   </div>
                 </div>
-
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <div className="flex justify-between text-[10px] text-zinc-400">
-                      <span>From Y</span>
-                      <span>{customSpec.fromY ?? 0}px</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={-80}
-                      max={80}
-                      value={customSpec.fromY ?? 0}
-                      onChange={(e) => setCustomSpec({ ...customSpec, fromY: Number(e.target.value) })}
-                      className="w-full accent-[var(--m3-primary)]"
-                    />
+                    <div className="flex justify-between text-[10px] text-zinc-400"><span>From Y</span><span>{customSpec.fromY ?? 0}px</span></div>
+                    <input type="range" min={-80} max={80} value={customSpec.fromY ?? 0} onChange={(e) => setCustomSpec({ ...customSpec, fromY: Number(e.target.value) })} className="w-full accent-[var(--m3-primary)]" />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[10px] text-zinc-400">
-                      <span>To Y</span>
-                      <span>{customSpec.toY ?? 0}px</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={-80}
-                      max={80}
-                      value={customSpec.toY ?? 0}
-                      onChange={(e) => setCustomSpec({ ...customSpec, toY: Number(e.target.value) })}
-                      className="w-full accent-[var(--m3-primary)]"
-                    />
+                    <div className="flex justify-between text-[10px] text-zinc-400"><span>To Y</span><span>{customSpec.toY ?? 0}px</span></div>
+                    <input type="range" min={-80} max={80} value={customSpec.toY ?? 0} onChange={(e) => setCustomSpec({ ...customSpec, toY: Number(e.target.value) })} className="w-full accent-[var(--m3-primary)]" />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[10px] text-zinc-400">
-                      <span>From Scale</span>
-                      <span>{customSpec.fromScale ?? 1}</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0.5}
-                      max={1.5}
-                      step={0.05}
-                      value={customSpec.fromScale ?? 1}
-                      onChange={(e) => setCustomSpec({ ...customSpec, fromScale: Number(e.target.value) })}
-                      className="w-full accent-[var(--m3-primary)]"
-                    />
+                    <div className="flex justify-between text-[10px] text-zinc-400"><span>From Scale</span><span>{customSpec.fromScale ?? 1}</span></div>
+                    <input type="range" min={0.5} max={1.5} step={0.05} value={customSpec.fromScale ?? 1} onChange={(e) => setCustomSpec({ ...customSpec, fromScale: Number(e.target.value) })} className="w-full accent-[var(--m3-primary)]" />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[10px] text-zinc-400">
-                      <span>To Scale</span>
-                      <span>{customSpec.toScale ?? 1}</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0.5}
-                      max={1.5}
-                      step={0.05}
-                      value={customSpec.toScale ?? 1}
-                      onChange={(e) => setCustomSpec({ ...customSpec, toScale: Number(e.target.value) })}
-                      className="w-full accent-[var(--m3-primary)]"
-                    />
-                  </div>
-                  <div>
-                    <div className="flex justify-between text-[10px] text-zinc-400">
-                      <span>3D Tilt X</span>
-                      <span>{customSpec.toRotateX ?? 0}°</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={-25}
-                      max={25}
-                      value={customSpec.toRotateX ?? 0}
-                      onChange={(e) => setCustomSpec({ ...customSpec, toRotateX: Number(e.target.value) })}
-                      className="w-full accent-[var(--m3-primary)]"
-                    />
-                  </div>
-                  <div>
-                    <div className="flex justify-between text-[10px] text-zinc-400">
-                      <span>3D Tilt Y</span>
-                      <span>{customSpec.toRotateY ?? 0}°</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={-25}
-                      max={25}
-                      value={customSpec.toRotateY ?? 0}
-                      onChange={(e) => setCustomSpec({ ...customSpec, toRotateY: Number(e.target.value) })}
-                      className="w-full accent-[var(--m3-primary)]"
-                    />
+                    <div className="flex justify-between text-[10px] text-zinc-400"><span>To Scale</span><span>{customSpec.toScale ?? 1}</span></div>
+                    <input type="range" min={0.5} max={1.5} step={0.05} value={customSpec.toScale ?? 1} onChange={(e) => setCustomSpec({ ...customSpec, toScale: Number(e.target.value) })} className="w-full accent-[var(--m3-primary)]" />
                   </div>
                 </div>
-
                 <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <FieldLabel>Duration (ms)</FieldLabel>
-                    <TextInput value={String(customDuration)} onChange={(v) => setCustomDuration(Number(v) || 500)} />
-                  </div>
-                  <div>
-                    <FieldLabel>Delay (ms)</FieldLabel>
-                    <TextInput value={String(customDelay)} onChange={(v) => setCustomDelay(Number(v) || 0)} />
-                  </div>
+                  <div><FieldLabel>Duration (ms)</FieldLabel><TextInput value={String(customDuration)} onChange={(v) => setCustomDuration(Number(v) || 500)} /></div>
+                  <div><FieldLabel>Delay (ms)</FieldLabel><TextInput value={String(customDelay)} onChange={(v) => setCustomDelay(Number(v) || 0)} /></div>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={handleAddCustomKeyframe}
-                  className="w-full py-2 rounded-full m3-primary-btn text-xs shadow-md"
-                >
+                <button type="button" onClick={handleAddCustomKeyframe} className="w-full py-2 rounded-full m3-primary-btn text-xs">
                   Apply Custom Keyframe FX
                 </button>
               </div>
@@ -1121,9 +1422,7 @@ export const InspectorPanel: React.FC = () => {
                       type="button"
                       onClick={() => setAnimFilter(cat)}
                       className={`px-2.5 py-1 rounded-full text-[10px] font-semibold capitalize m3-spring ${
-                        animFilter === cat
-                          ? "m3-primary-btn"
-                          : "m3-elevated text-zinc-400 hover:text-zinc-100"
+                        animFilter === cat ? "m3-primary-btn" : "m3-elevated text-zinc-400 hover:text-zinc-100"
                       }`}
                     >
                       {cat}
@@ -1176,29 +1475,34 @@ export const InspectorPanel: React.FC = () => {
           </div>
         )}
 
+        {/* ================= TEXT & VISIBILITY (CONTENT) ================= */}
         {inspectorTab === "content" && (
-          <div className="space-y-3">
+          <div className="space-y-3.5">
             <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-              Element Content & Visibility
+              Text, Links &amp; Visibility
             </div>
+
             <div>
-              <FieldLabel>Layer Name</FieldLabel>
+              <FieldLabel>Label Name (for your Layers list)</FieldLabel>
               <TextInput value={node.name} onChange={(v) => updateNodeMeta(node.id, { name: v })} />
             </div>
 
             {node.tagName !== "img" && node.tagName !== "hr" && (
               <div className="space-y-1.5">
-                <FieldLabel>Text Content</FieldLabel>
+                <div className="flex items-center justify-between">
+                  <FieldLabel>Text Content (Press Enter for new line)</FieldLabel>
+                  <span className="text-[10px] text-zinc-500">or double-click on canvas</span>
+                </div>
                 <textarea
-                  rows={3}
+                  rows={4}
                   value={node.textContent ?? ""}
                   onChange={(e) => updateNodeMeta(node.id, { textContent: e.target.value })}
-                  placeholder="Enter text or {{time}}..."
+                  placeholder="Type text here..."
                   className="w-full px-3 py-2 rounded-2xl bg-black/25 border border-white/10 focus:border-[var(--m3-primary)] focus:outline-none text-xs text-zinc-100"
                 />
                 {node.sourceMeta?.tsxMeta?.isDynamicText && (
                   <p className="text-[10px] text-amber-300">
-                    Dynamic JSX expression detected — kept intact on GitHub push.
+                    Dynamic React data detected — kept safe on GitHub push.
                   </p>
                 )}
                 <div className="flex flex-wrap gap-1">
@@ -1222,7 +1526,7 @@ export const InspectorPanel: React.FC = () => {
 
             {(node.tagName === "a" || node.tagName === "button") && (
               <div>
-                <FieldLabel>Link URL (href)</FieldLabel>
+                <FieldLabel>Click Link URL (optional)</FieldLabel>
                 <TextInput
                   value={node.attributes?.href ?? ""}
                   onChange={(v) =>
@@ -1238,7 +1542,7 @@ export const InspectorPanel: React.FC = () => {
             {node.tagName === "img" && (
               <>
                 <div>
-                  <FieldLabel>Image Source (src)</FieldLabel>
+                  <FieldLabel>Image Link (URL)</FieldLabel>
                   <TextInput
                     value={node.attributes?.src ?? ""}
                     onChange={(v) =>
@@ -1250,7 +1554,7 @@ export const InspectorPanel: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <FieldLabel>Alt Text</FieldLabel>
+                  <FieldLabel>Description (Alt Text)</FieldLabel>
                   <TextInput
                     value={node.attributes?.alt ?? ""}
                     onChange={(v) =>
@@ -1266,7 +1570,7 @@ export const InspectorPanel: React.FC = () => {
 
             <div className="pt-2 border-t border-white/8 space-y-2">
               <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                Responsive Visibility
+                Show or Hide on Devices
               </div>
               <div className="grid grid-cols-3 gap-1.5">
                 {(["desktop", "tablet", "mobile"] as Breakpoint[]).map((bp) => {
@@ -1282,65 +1586,67 @@ export const InspectorPanel: React.FC = () => {
                           : "bg-emerald-500/15 border border-emerald-500/30 text-emerald-200"
                       }`}
                     >
-                      {bp}: {isHidden ? "Off" : "On"}
+                      {bp === "desktop" ? "PC" : bp === "tablet" ? "Tab" : "Mobile"}: {isHidden ? "Hidden" : "Shown"}
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            <div className="pt-2 border-t border-white/8 space-y-2">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                Global Design Tokens (CSS Vars)
+            {isPro && (
+              <div className="pt-2 border-t border-white/8 space-y-2">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                  Global Design Tokens (CSS Vars)
+                </div>
+                <div className="space-y-1.5">
+                  {Object.entries(project.tokens ?? {}).map(([k, v]) => (
+                    <div key={k} className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-mono text-zinc-300 truncate w-24 shrink-0">
+                        {k}
+                      </span>
+                      <input
+                        type="text"
+                        value={v}
+                        onChange={(e) => setDesignToken(k, e.target.value)}
+                        className="flex-1 px-2 py-1 rounded-lg bg-black/25 border border-white/10 text-[11px] font-mono text-zinc-100"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => deleteDesignToken(k)}
+                        className="p-1 rounded-full text-rose-300 hover:bg-rose-500/15"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={newTokenKey}
+                    onChange={(e) => setNewTokenKey(e.target.value)}
+                    placeholder="--wt-accent"
+                    className="w-24 px-2 py-1 rounded-lg bg-black/25 border border-white/10 text-[11px] font-mono"
+                  />
+                  <input
+                    type="text"
+                    value={newTokenVal}
+                    onChange={(e) => setNewTokenVal(e.target.value)}
+                    placeholder="#6366f1"
+                    className="flex-1 px-2 py-1 rounded-lg bg-black/25 border border-white/10 text-[11px] font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (newTokenKey.trim()) setDesignToken(newTokenKey.trim(), newTokenVal.trim());
+                    }}
+                    className="px-2.5 py-1 rounded-full m3-tonal text-[10px] font-semibold"
+                  >
+                    Add
+                  </button>
+                </div>
               </div>
-              <div className="space-y-1.5">
-                {Object.entries(project.tokens ?? {}).map(([k, v]) => (
-                  <div key={k} className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-mono text-zinc-300 truncate w-24 shrink-0">
-                      {k}
-                    </span>
-                    <input
-                      type="text"
-                      value={v}
-                      onChange={(e) => setDesignToken(k, e.target.value)}
-                      className="flex-1 px-2 py-1 rounded-lg bg-black/25 border border-white/10 text-[11px] font-mono text-zinc-100"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => deleteDesignToken(k)}
-                      className="p-1 rounded-full text-rose-300 hover:bg-rose-500/15"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  value={newTokenKey}
-                  onChange={(e) => setNewTokenKey(e.target.value)}
-                  placeholder="--wt-accent"
-                  className="w-24 px-2 py-1 rounded-lg bg-black/25 border border-white/10 text-[11px] font-mono"
-                />
-                <input
-                  type="text"
-                  value={newTokenVal}
-                  onChange={(e) => setNewTokenVal(e.target.value)}
-                  placeholder="#6366f1"
-                  className="flex-1 px-2 py-1 rounded-lg bg-black/25 border border-white/10 text-[11px] font-mono"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (newTokenKey.trim()) setDesignToken(newTokenKey.trim(), newTokenVal.trim());
-                  }}
-                  className="px-2.5 py-1 rounded-full m3-tonal text-[10px] font-semibold"
-                >
-                  Add
-                </button>
-              </div>
-            </div>
+            )}
           </div>
         )}
       </div>
